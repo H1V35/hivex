@@ -135,12 +135,13 @@ impl MarkdownScan {
   }
 
   /// Any rendered inline element is content, an image, `<br>` or an empty link too; an
-  /// HTML comment is not.
+  /// HTML comment or closing tag is not. It reads each parser event before HTML is joined.
   fn mark_heading_content(&mut self, event: &Event<'_>) {
     let rendered = match event {
       Event::End(TagEnd::Heading(_)) => false,
-      // `scan_markdown` passes inline HTML as `Html`.
-      Event::Html(html) => !html.trim_start().starts_with("<!--"),
+      Event::Html(html) | Event::InlineHtml(html) => {
+        !(html.starts_with("<!--") || html.starts_with("</"))
+      }
       _ => true,
     };
     if rendered && let Some(id) = &mut self.heading_id {
@@ -161,7 +162,6 @@ impl MarkdownScan {
   }
 
   fn accept(&mut self, event: Event<'_>, range: Range<usize>) {
-    self.mark_heading_content(&event);
     match event {
       Event::Start(Tag::BlockQuote(_)) => self.blockquote_depth += 1,
       Event::End(TagEnd::BlockQuote(_)) => {
@@ -318,13 +318,16 @@ fn scan_markdown(text: &str) -> Result<MarkdownScan> {
     .into_offset_iter()
     .peekable();
   while let Some((event, mut range)) = events.next() {
+    scan.mark_heading_content(&event);
     if matches!(event, Event::Html(_) | Event::InlineHtml(_)) {
       while events.peek().is_some_and(|(next, next_range)| {
         matches!(next, Event::Html(_) | Event::InlineHtml(_))
           && next_range.start >= range.end
           && body[range.end..next_range.start].trim().is_empty()
       }) {
-        range.end = events.next().expect("peeked event").1.end;
+        let (next, next_range) = events.next().expect("peeked event");
+        scan.mark_heading_content(&next);
+        range.end = next_range.end;
       }
       scan.accept(Event::Html(body[range.clone()].into()), range);
     } else {
@@ -948,6 +951,11 @@ mod tests {
       ("## ![alt](x.png)\n\n## 🎉\n", vec![("-1", 3)]),
       ("## <br>\n\n## 🎉\n\n## 😀\n", vec![("-1", 3), ("-2", 5)]),
       ("## [](x)\n\n## 🎉\n\n## 😀\n", vec![("-1", 3), ("-2", 5)]),
+      (
+        "## <!-- c --><br>\n\n## 🎉\n\n## 😀\n",
+        vec![("-1", 3), ("-2", 5)],
+      ),
+      ("## </span>\n\n## 🎉\n\n## 😀\n", vec![("-1", 3)]),
     ];
     for (source, expected) in cases {
       let values = anchors(source).expect("unique heading IDs");
