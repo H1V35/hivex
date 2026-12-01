@@ -291,8 +291,8 @@ fn many_unresolved_declarations_still_fit_the_response() {
   assert_eq!(located["matches"][0]["document"], "other.md");
   assert_eq!(located["warnings"], expected);
 
-  // One target broken in each of 600 documents: a warning for each of the first 10, and one that
-  // counts the rest.
+  // One target broken in each of 600 documents: after the result, a warning for each document while
+  // they fit, in order, and one that counts the rest; at 1200 bytes the result still comes first.
   let p = Project::new();
   p.write("target.md", "# Target\n");
   p.write(
@@ -305,59 +305,125 @@ fn many_unresolved_declarations_still_fit_the_response() {
       "# Broken\n\n## Relationships\n- Depends on [Moved](moved.md): moved away\n",
     );
   }
-  let mut expected: Vec<_> = (0..10)
-    .map(|index| {
-      let path = format!("broken-{index:03}.md");
-      json!({"path": path, "message": format!("Unresolved relations: 1, the first on line 4 (Relation target is not a selected Markdown source); check --source {path} locates each")})
-    })
-    .collect();
-  expected.push(json!({"path": ".", "message": "Unresolved relations: 590 in 590 more sources; check locates each, with --historical in archived sources"}));
-  let expected = json!(expected);
-  let relations = p.ok(&["relations", "other.md"]);
-  assert_eq!(relations["relations"][0]["to"]["document"], "target.md");
-  assert_eq!(relations["warnings"], expected);
+  for max_bytes in ["16384", "1200"] {
+    for (args, key) in [
+      (&["relations", "other.md"][..], "relations"),
+      (&["search", "needle", "--locate"], "matches"),
+    ] {
+      let (response, bytes) = measured(&p, &[args, &["--max-bytes", max_bytes]].concat());
+      assert!(bytes <= max_bytes.parse().unwrap(), "{args:?}");
+      assert_eq!(response[key].as_array().unwrap().len(), 1, "{args:?}");
+      let warnings = response["warnings"].as_array().unwrap();
+      let (summary, detailed) = warnings.split_last().unwrap();
+      for (index, warning) in detailed.iter().enumerate() {
+        assert_eq!(
+          warning,
+          &moved(&format!("broken-{index:03}.md")),
+          "{args:?}"
+        );
+      }
+      assert_eq!(summary, &left(600 - detailed.len()), "{args:?}");
+    }
+  }
   let located = p.ok(&["search", "needle", "--locate"]);
   assert_eq!(located["matches"][0]["document"], "other.md");
   assert_eq!(
     located["matches"][0]["relations"]["outgoing"],
     json!(["depends-on"])
   );
-  assert_eq!(located["warnings"], expected);
+}
 
-  // With long paths, the detailed warnings stay within 4096 bytes; an archived source that a
-  // locating search scans is counted in the summary, which points to check --historical.
+/// The warning for the broken declaration on line 4 of `path`.
+fn moved(path: &str) -> serde_json::Value {
+  json!({"path": path, "message": format!("Unresolved relations: 1, the first on line 4 (Relation target is not a selected Markdown source); check --source {path} locates each")})
+}
+
+/// The warning that counts `sources` more sources with one broken declaration each.
+fn left(sources: usize) -> serde_json::Value {
+  json!({"path": ".", "message": format!("Unresolved relations: {sources} in {sources} more sources; check locates each, with --historical in archived sources")})
+}
+
+/// A successful response and its bytes, as `--max-bytes` measures them.
+fn measured(p: &Project, args: &[&str]) -> (serde_json::Value, usize) {
+  let output = p.raw(args);
+  assert!(output.status.success(), "{args:?}");
+  let bytes = output.stdout.strip_suffix(b"\n").unwrap().len();
+  (serde_json::from_slice(&output.stdout).unwrap(), bytes)
+}
+
+#[test]
+fn warnings_take_only_the_room_the_results_leave() {
+  // A 13 KiB first result and four warnings from 436-byte paths (#280, Codex round 4).
   let p = Project::new();
-  p.json("hivex.json", &json!({"archive": ["history/*.md"]}));
   p.write("target.md", "# Target\n");
   p.write(
     "other.md",
-    "# Other\nRetention needle.\n\n## Relationships\n- Depends on [Target](target.md): resolves\n",
+    format!(
+      "# Other\n\n## Relationships\n- Depends on [Target](target.md): needle {}\n",
+      "x".repeat(13 * 1024)
+    ),
   );
-  let deep = format!("deep-{}", "nested-directory-name-".repeat(7));
-  for index in 0..12 {
+  let paths: Vec<_> = (0..4)
+    .map(|index| {
+      let file = format!("broken-{index}-{}.md", "c".repeat(22));
+      format!("{}/{}/{file}", "a".repeat(200), "b".repeat(200))
+    })
+    .collect();
+  for path in &paths {
+    assert_eq!(path.len(), 436);
     p.write(
-      &format!("{deep}/broken-{index:02}.md"),
+      path,
       "# Broken\n\n## Relationships\n- Depends on [Moved](moved.md): moved away\n",
     );
   }
-  p.write(
-    "history/old.md",
-    "# Old\nRetention needle.\n\n## Relationships\n- Depends on [Moved](../moved.md): moved away\n",
-  );
-  for (args, sources) in [
-    (&["relations", "other.md"][..], 12),
-    (&["search", "needle", "--locate", "--historical"], 13),
+  let detailed: Vec<_> = paths.iter().map(|path| moved(path)).collect();
+  for (args, key) in [
+    (&["relations", "other.md"][..], "relations"),
+    (&["search", "needle", "--locate"], "matches"),
   ] {
-    let warnings = p.ok(args)["warnings"].as_array().unwrap().clone();
-    let (summary, detailed) = warnings.split_last().unwrap();
-    assert!(detailed.len() < 10, "{args:?}");
-    assert!(json!(detailed).to_string().len() <= 4096, "{args:?}");
-    let left = sources - detailed.len();
+    let page = |max_bytes: usize| {
+      let (response, bytes) = measured(
+        &p,
+        &[args, &["--max-bytes", &max_bytes.to_string()]].concat(),
+      );
+      assert!(bytes <= max_bytes, "{args:?}");
+      assert_eq!(response[key].as_array().unwrap().len(), 1, "{args:?}");
+      (response, bytes)
+    };
+    // By default, 2247 bytes remain after the 14137-byte result: two warnings and the count of the
+    // other two.
+    let (response, bytes) = page(16_384);
     assert_eq!(
-      summary,
-      &json!({"path": ".", "message": format!("Unresolved relations: {left} in {left} more sources; check locates each, with --historical in archived sources")}),
+      response["warnings"],
+      json!([detailed[0], detailed[1], left(2)]),
       "{args:?}"
     );
+    // The four warnings, brackets and commas included, fit exactly or give way to the count.
+    let (all, exact) = page(65_536);
+    assert_eq!(all["warnings"], json!(detailed), "{args:?}");
+    assert_eq!(page(exact).0, all, "{args:?}");
+    let below = page(exact - 1).0;
+    assert_eq!(
+      below["warnings"],
+      json!([detailed[0], detailed[1], detailed[2], left(1)]),
+      "{args:?}"
+    );
+    // Without room even for the count, the result still comes alone, with partial coverage.
+    let alone = bytes - response["warnings"].to_string().len() + "[]".len();
+    let (response, _) = page(alone);
+    assert_eq!(
+      (
+        &response["warnings"],
+        &response["status"],
+        &response["coverage"]
+      ),
+      (&json!([]), &json!("partial"), &json!("partial")),
+      "{args:?}"
+    );
+    let counted = page(alone + left(4).to_string().len()).0;
+    assert_eq!(counted["warnings"], json!([left(4)]), "{args:?}");
+    let error = p.error(&[args, &["--max-bytes", &(alone - 1).to_string()]].concat());
+    assert_eq!(error["error"]["code"], "OUTPUT_LIMIT", "{args:?}");
   }
 }
 

@@ -1,5 +1,6 @@
 //! Byte-bounded result pages and the continuations that resume them.
 use super::arguments::Arguments;
+use crate::documents::{Unresolved, Warning};
 use crate::error::{HiveXError, Result};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -92,6 +93,13 @@ pub fn check_offset(offset: usize, total: usize) -> Result<()> {
   Ok(())
 }
 
+/// What a response must fit: `max_bytes`, with the warnings for the declarations of other sources
+/// left `unresolved` in the room its page leaves.
+pub struct Budget<'a> {
+  pub max_bytes: usize,
+  pub unresolved: &'a [Unresolved],
+}
+
 /// Render the longest prefix of `records` whose complete response fits
 /// `max_bytes`. Records are never cut: when the first does not fit,
 /// `oversized` explains it.
@@ -101,11 +109,31 @@ pub fn fill<T>(
   render: impl Fn(&[T]) -> Value,
   oversized: impl FnOnce(&T) -> HiveXError,
 ) -> Result<Value> {
-  let fits = |response: &Value| response.to_string().len() <= max_bytes;
+  let budget = Budget {
+    max_bytes,
+    unresolved: &[],
+  };
+  fill_reporting(records, &budget, |page, _| render(page), oversized)
+}
+
+/// [`fill`], reporting the budget's unresolved declarations in the room the page leaves; `render`
+/// adds the warnings it receives. Records come first: the first only has to fit, and each later one
+/// also keeps room for the warning that counts every unresolved declaration. The room left then
+/// takes each source's warning in order and, from the first that does not fit, that counting
+/// warning for the rest, which is left out only when it does not fit beside a lone record.
+pub fn fill_reporting<T>(
+  records: impl IntoIterator<Item = T>,
+  budget: &Budget,
+  render: impl Fn(&[T], &[Warning]) -> Value,
+  oversized: impl FnOnce(&T) -> HiveXError,
+) -> Result<Value> {
+  let fits = |response: &Value| response.to_string().len() <= budget.max_bytes;
+  let reserved: Vec<Warning> = summary(budget.unresolved).into_iter().collect();
   let mut page = Vec::new();
   for record in records {
     page.push(record);
-    if fits(&render(&page)) {
+    let warnings = if page.len() == 1 { &[] } else { &reserved[..] };
+    if fits(&render(&page, warnings)) {
       continue;
     }
     let record = page.pop().expect("a record was just added");
@@ -114,12 +142,37 @@ pub fn fill<T>(
     }
     break;
   }
-  let response = render(&page);
+  let mut response = render(&page, &[]);
   if !fits(&response) {
     return Err(HiveXError::new(
       "OUTPUT_LIMIT",
       "Response metadata exceeds --max-bytes",
     ));
   }
+  for shown in 0..=budget.unresolved.len() {
+    let (detailed, rest) = budget.unresolved.split_at(shown);
+    let warnings: Vec<Warning> = (detailed.iter())
+      .map(|source| source.warning.clone())
+      .chain(summary(rest))
+      .collect();
+    let reported = render(&page, &warnings);
+    if !fits(&reported) {
+      break;
+    }
+    response = reported;
+  }
   Ok(response)
+}
+
+/// The warning that counts the `unresolved` declarations a response does not detail. Its counts
+/// keep it short, and archived sources need `check --historical`.
+fn summary(unresolved: &[Unresolved]) -> Option<Warning> {
+  let declarations: usize = unresolved.iter().map(|source| source.declarations).sum();
+  (!unresolved.is_empty()).then(|| Warning {
+    path: ".".to_owned(),
+    message: format!(
+      "Unresolved relations: {declarations} in {} more sources; check locates each, with --historical in archived sources",
+      unresolved.len()
+    ),
+  })
 }

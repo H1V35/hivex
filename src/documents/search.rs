@@ -1,6 +1,6 @@
-use super::navigation::{AuthoredRelation, declarations};
+use super::navigation::{AuthoredRelation, Unresolved, declarations};
 use super::relations::{RelationKind, Section, enclosing, sections};
-use super::{Document, Project, Warning, line_content, raw_line_ranges};
+use super::{Document, Project, line_content, raw_line_ranges};
 use crate::error::{HiveXError, Result};
 use regex::Regex;
 use rusqlite::{Connection, Row, Statement, params};
@@ -251,13 +251,13 @@ fn exact(document: &Document, bytes: Range<usize>) -> &str {
 }
 
 /// Locate `matches` without copying their text: coordinates, headings, an excerpt and the
-/// kinds of authored relationship around each, resolved over the coverage `relations` uses, with
-/// a warning for each declaration left unresolved.
+/// kinds of authored relationship around each, resolved over the coverage `relations` uses, and
+/// the declarations left unresolved.
 pub fn locate(
   project: &Project,
   query: &str,
   matches: Vec<Match>,
-) -> Result<(Vec<Location>, Vec<Warning>)> {
+) -> Result<(Vec<Location>, Vec<Unresolved>)> {
   if matches.is_empty() {
     return Ok((Vec::new(), Vec::new()));
   }

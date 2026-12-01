@@ -46,7 +46,7 @@ pub fn command(args: &[String]) -> Result<Value> {
         "origin": ORIGIN,
         "snapshot": project.snapshot,
         "status": status,
-        "coverage": coverage(&project),
+        "coverage": coverage(project.is_partial()),
         "sources": sources,
         "historical": historical,
         "checkedDocuments": validation.checked,

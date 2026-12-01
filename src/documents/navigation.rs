@@ -150,11 +150,13 @@ fn selected<'a>(
   })
 }
 
-/// The first sources whose unresolved declarations each have a warning, while those warnings
-/// serialize within [`WARNED_BYTES`]; one more counts the rest, so the warnings fit the default
-/// `--max-bytes` however many documents a move breaks and however long their paths are.
-const WARNED_SOURCES: usize = 10;
-const WARNED_BYTES: usize = 4_096;
+/// The declarations of one source left unresolved: a warning that counts them and gives the first
+/// one's line and cause, and that count, so a response can summarize the warnings it leaves out.
+#[derive(Clone, Debug)]
+pub struct Unresolved {
+  pub warning: Warning,
+  pub declarations: usize,
+}
 
 struct SourceIndex {
   line_count: usize,
@@ -165,10 +167,8 @@ pub(super) struct Resolver<'a> {
   project: &'a Project,
   indexes: HashMap<String, SourceIndex>,
   anchor_count: usize,
-  /// The declarations of other sources left unresolved.
-  warnings: Vec<Warning>,
-  /// The unresolved declarations, and their sources, past [`WARNED_SOURCES`] or [`WARNED_BYTES`].
-  omitted: (usize, usize),
+  /// The declarations of other sources left unresolved, one entry per source.
+  warnings: Vec<Unresolved>,
 }
 
 impl<'a> Resolver<'a> {
@@ -178,7 +178,6 @@ impl<'a> Resolver<'a> {
       indexes: HashMap::new(),
       anchor_count: 0,
       warnings: Vec::new(),
-      omitted: (0, 0),
     }
   }
   /// The range of `document` or of its decoded `anchor`.
@@ -367,8 +366,7 @@ impl<'a> Resolver<'a> {
   }
 
   /// The first of the `unresolved` declarations of `source`, after all of them were validated, as
-  /// the error when `strict`; otherwise one warning that counts them, or a count towards the
-  /// summary past [`WARNED_SOURCES`] or [`WARNED_BYTES`].
+  /// the error when `strict`; otherwise one warning that counts them.
   fn unresolved(
     &mut self,
     source: &Document,
@@ -378,42 +376,22 @@ impl<'a> Resolver<'a> {
     if unresolved.is_empty() {
       return Ok(());
     }
-    let count = unresolved.len();
+    let declarations = unresolved.len();
     let (line, first) = unresolved.swap_remove(0);
     if strict {
       return Err(first);
     }
-    let warning = Warning {
-      path: source.id.clone(),
-      message: format!(
-        "Unresolved relations: {count}, the first on line {line} ({}); check --source {} locates each",
-        first.message, source.id
-      ),
-    };
-    let bytes: usize = (self.warnings.iter().chain([&warning]))
-      .map(|warning| json!(warning).to_string().len())
-      .sum();
-    if self.omitted.1 > 0 || self.warnings.len() == WARNED_SOURCES || bytes > WARNED_BYTES {
-      self.omitted = (self.omitted.0 + count, self.omitted.1 + 1);
-      return Ok(());
-    }
-    self.warnings.push(warning);
-    Ok(())
-  }
-
-  /// The warnings for the declarations left unresolved, with the summary of those past
-  /// [`WARNED_SOURCES`] or [`WARNED_BYTES`]; archived sources need `check --historical`.
-  fn into_warnings(mut self) -> Vec<Warning> {
-    let (declarations, sources) = self.omitted;
-    if sources > 0 {
-      self.warnings.push(Warning {
-        path: ".".to_owned(),
+    self.warnings.push(Unresolved {
+      warning: Warning {
+        path: source.id.clone(),
         message: format!(
-          "Unresolved relations: {declarations} in {sources} more sources; check locates each, with --historical in archived sources"
+          "Unresolved relations: {declarations}, the first on line {line} ({}); check --source {} locates each",
+          first.message, source.id
         ),
-      });
-    }
-    self.warnings
+      },
+      declarations,
+    });
+    Ok(())
   }
 }
 
@@ -434,30 +412,29 @@ fn located(mut error: HiveXError, source: &Document) -> HiveXError {
   error
 }
 
-/// The relationships of document `id`, and the warnings for the declarations of other sources
-/// left unresolved.
+/// The relationships of document `id`, and the declarations of other sources left unresolved.
 pub fn relations(
   project: &Project,
   id: &str,
   direction: Direction,
-) -> Result<(Vec<AuthoredRelation>, Vec<Warning>)> {
+) -> Result<(Vec<AuthoredRelation>, Vec<Unresolved>)> {
   let mut resolver = Resolver::new(project);
   let relations = resolver.relations(id, direction)?;
-  Ok((relations, resolver.into_warnings()))
+  Ok((relations, resolver.warnings))
 }
 
 /// The declarations of ordinary sources and of `documents`, resolved in one scan, so each
 /// document's outgoing and incoming relationships come from the same coverage `relations` uses,
-/// and the warnings for those left unresolved.
+/// and those left unresolved.
 pub(super) fn declarations(
   project: &Project,
   documents: &[&str],
-) -> Result<(Vec<AuthoredRelation>, Vec<Warning>)> {
+) -> Result<(Vec<AuthoredRelation>, Vec<Unresolved>)> {
   let sources = project
     .documents
     .iter()
     .filter(|source| !source.historical || documents.contains(&source.id.as_str()));
   let mut resolver = Resolver::new(project);
   let declarations = resolver.declarations(sources, None)?;
-  Ok((declarations, resolver.into_warnings()))
+  Ok((declarations, resolver.warnings))
 }

@@ -8,7 +8,9 @@ mod selection;
 mod validation;
 
 pub(crate) use markdown::{hash, line_content, raw_line_ranges};
-pub(crate) use navigation::{AuthoredRelation, Direction, relations as authored_relations};
+pub(crate) use navigation::{
+  AuthoredRelation, Direction, Unresolved, relations as authored_relations,
+};
 pub(crate) use search::{Query, locate, search as search_sources};
 pub(crate) use validation::validate_sources;
 
@@ -51,8 +53,7 @@ pub struct Project {
   /// Identity of the selected documents' versions and the selection rules.
   pub snapshot: String,
   pub documents: Vec<Document>,
-  /// Sources that could not be inspected or loaded, and the declarations a query left
-  /// unresolved; their presence makes coverage partial.
+  /// Sources that could not be inspected or loaded; their presence makes coverage partial.
   pub warnings: Vec<Warning>,
 }
 

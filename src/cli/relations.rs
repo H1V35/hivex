@@ -31,9 +31,9 @@ pub fn command(args: &[String]) -> Result<Value> {
     .ok_or_else(|| invalid("--direction must be outgoing, incoming or both"))?;
   let limit = arguments.count("limit", 20, 2_048)?;
   let max_bytes = page::max_bytes(&arguments)?;
-  let mut project = load_project(arguments.root())?;
+  let project = load_project(arguments.root())?;
   let (relations, unresolved) = authored_relations(&project, document, direction)?;
-  project.warnings.extend(unresolved);
+  let partial = project.is_partial() || !unresolved.is_empty();
   let key = hash(&json!([project.snapshot, document, direction, limit, max_bytes]).to_string());
   let cursor = Cursor {
     version: "r1",
@@ -56,10 +56,14 @@ pub fn command(args: &[String]) -> Result<Value> {
       navigation,
     }
   });
-  page::fill(
-    records,
+  let budget = page::Budget {
     max_bytes,
-    |relations| {
+    unresolved: &unresolved,
+  };
+  page::fill_reporting(
+    records,
+    &budget,
+    |relations, unresolved| {
       json!({
         "command": "relations",
         "modelCalls": 0,
@@ -68,11 +72,11 @@ pub fn command(args: &[String]) -> Result<Value> {
         "document": document,
         "direction": direction,
         "scope": "document; declared direction is preserved; incoming considers ordinary sources and the queried source",
-        "status": status(&project),
-        "coverage": coverage(&project),
+        "status": status(partial),
+        "coverage": coverage(partial),
         "relations": relations,
         "totalRelations": total,
-        "warnings": project.warnings,
+        "warnings": ([&project.warnings[..], unresolved].concat()),
         "continuation": cursor.next(start + relations.len(), total),
       })
     },
