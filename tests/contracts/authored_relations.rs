@@ -104,10 +104,33 @@ fn malformed_declarations_and_ambiguous_anchors_are_diagnostics() {
     "a.md",
     "## Relationships\n- Depends on [B](b.md#policy): reason\n",
   );
-  // A marker after the last heading takes its section, so it repeats that heading's ID.
+  // A marker after the last heading takes its section, so it repeats that heading's ID; the
+  // anchor starts at the marker.
   p.write("b.md", "# B\n## Policy\n<a id=\"policy\"></a>\n");
   let to = &p.ok(&["relations", "a.md", "--direction", "outgoing"])["relations"][0]["to"];
-  assert_eq!((&to["lineStart"], &to["lineEnd"]), (&json!(2), &json!(3)));
+  assert_eq!((&to["lineStart"], &to["lineEnd"]), (&json!(3), &json!(3)));
+  // A second such marker repeats the first, on its own line.
+  p.write(
+    "b.md",
+    "# B\n## Policy\n<a id=\"policy\"></a>\n<a id=\"policy\"></a>\n",
+  );
+  let error = &p.error(&["relations", "a.md", "--direction", "outgoing"])["error"];
+  let anchor = &error["details"]["targetDetails"];
+  assert_eq!(
+    (&error["code"], &anchor["firstLine"], &anchor["line"]),
+    (&json!("AMBIGUOUS_ANCHOR"), &json!(3), &json!(4))
+  );
+  let check = p.raw(&["check", "--source", "b.md"]);
+  let check: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+  let finding = &check["findings"][0];
+  assert_eq!(
+    (
+      &check["totalFindings"],
+      &finding["line"],
+      &finding["details"]["firstLine"]
+    ),
+    (&json!(1), &json!(4), &json!(3))
+  );
   p.write("b.md", "# B\n## Policy\n<a id=\"policy\"></a>\n## Other\n");
   assert_eq!(
     p.error(&["relations", "a.md", "--direction", "outgoing"])["error"]["code"],

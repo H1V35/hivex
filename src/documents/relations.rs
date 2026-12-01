@@ -756,8 +756,8 @@ pub fn ambiguous_anchor(id: &str, first_line: usize, line: usize) -> HiveXError 
 ///
 /// Heading ranges include the heading through the next same-or-higher heading.
 /// An explicit ID starts at its marker and ends with the section [`explicit_section`] selects.
-/// A marker that repeats the ID of that section's heading is one anchor with it, starting at
-/// whichever of the two comes first.
+/// A marker that repeats the ID of that section's heading is one anchor with it, starting at the
+/// marker.
 pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
   let scan = scan_markdown(text)?;
   if scan.headings.is_empty() && scan.explicit_anchors.is_empty() {
@@ -774,15 +774,13 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
   let mut marked = HashSet::new();
   for marker in &scan.explicit_anchors {
     let section = explicit_section(&scan.headings, marker.offset);
-    let mut line_start = starts[&marker.offset];
     // The same ID leading to the same section is not ambiguous (#279).
     if let Some(index) = section.filter(|index| ids[*index] == marker.id) {
       marked.insert(index);
-      line_start = line_start.min(starts[&scan.headings[index].start]);
     }
     anchors.push(Anchor {
       id: marker.id.clone(),
-      line_start,
+      line_start: starts[&marker.offset],
       line_end: end(section),
     });
   }
@@ -910,17 +908,17 @@ mod tests {
     );
 
     // A marker that repeats the ID of the heading whose section it takes, before it, in its text
-    // or after the last heading, names that section from whichever of the two comes first.
-    for source in [
-      "<a id=\"same\"></a>\n## Same\n",
-      "## <a id=\"same\"></a>Same\ntext\n",
-      "## Same\n<a id=\"same\"></a>\n",
+    // or after the last heading, names that section from the marker.
+    for (source, range) in [
+      ("<a id=\"same\"></a>\n## Same\n", (1, 2)),
+      ("## <a id=\"same\"></a>Same\ntext\n", (1, 2)),
+      ("## Same\n<a id=\"same\"></a>\n", (2, 2)),
     ] {
       let values = by_id(anchors(source).expect("one anchor for the section"));
       let found = named(&values, "same")
         .expect("not ambiguous")
         .expect("named");
-      assert_eq!((found.line_start, found.line_end), (1, 2), "{source}");
+      assert_eq!((found.line_start, found.line_end), range, "{source}");
     }
     // An ID leading to different sections is ambiguous: a marker after its heading that takes the
     // next section, two markers, a marker with another heading's ID.
