@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 /// Markers whose session never reported its end are removed after a week.
-const EXPIRY: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const EXPIRY: Duration = Duration::from_hours(7 * 24);
 
 pub struct Markers {
   directory: PathBuf,

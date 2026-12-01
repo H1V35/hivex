@@ -881,7 +881,7 @@ mod tests {
   /// Expected IDs are the ones GitHub rendered for this document on 2026-12-01.
   #[test]
   fn heading_ids_match_github_for_unicode_punctuation_and_symbols() {
-    let source = "# Decision — never in a hook\n## A → B «quoted»\n## 🎉 Emoji party\n## Canción de Ñandú ÁÉÍ\n## UPPER Case\n## two  spaces\n## snake_case_name\n## ΟΔΟΣ ΣΑΣ\n## family 👨\u{200d}👩\u{200d}👧 zwj\n## tab\there and nbsp\u{a0}here\nSetext first\nsecond line\n---\n## Tai Yo \u{1e6c0}\n## Tolong Siki — \u{11de1}\n## \u{1f170}\u{fe0f} letter emoji\n## Gear ⚙\u{fe0f} — Reference\n## ![alt](example.png) Title — Reference\n## Before&#10;After\n## Repeat\n## Repeat\n## Repeat-1\n## Repeat\n## 🎉\n## 🎉\n";
+    let source = "# Decision — never in a hook\n## A → B «quoted»\n## 🎉 Emoji party\n## Canción de Ñandú ÁÉÍ\n## UPPER Case\n## two  spaces\n## snake_case_name\n## ΟΔΟΣ ΣΑΣ\n## family 👨\u{200d}👩\u{200d}👧 zwj\n## tab\there and nbsp\u{a0}here\nSetext first\nsecond line\n---\n## Tai Yo \u{1e6c0}\n## Tolong Siki — \u{11de1}\n## Beria Erfe \u{16ea0}\n## \u{1f170}\u{fe0f} letter emoji\n## Gear ⚙\u{fe0f} — Reference\n## ![alt](example.png) Title — Reference\n## Before&#10;After\n## Repeat\n## Repeat\n## Repeat-1\n## Repeat\n## 🎉\n## 🎉\n";
     let values = anchors(source).expect("unique heading IDs");
     assert_eq!(
       values
@@ -902,6 +902,7 @@ mod tests {
         "setext-firstsecond-line",
         "tai-yo-\u{1e6c0}",
         "tolong-siki--\u{11de1}",
+        "beria-erfe-\u{16ebb}",
         "\u{1f170}\u{fe0f}-letter-emoji",
         "gear-\u{fe0f}--reference",
         "-title--reference",

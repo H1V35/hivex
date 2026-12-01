@@ -15,15 +15,15 @@ HiveX is an AI-first CLI for agents and people. The principal agent reasons and 
 HiveX is one executable with the six skills, the project foundation and the language templates built in; it needs no Node.js, Bun, npm, model credentials or Codex process. Each release `vX.Y.Z` on [GitHub Releases](https://github.com/H1V35/hivex/releases) provides prebuilt archives for macOS, Linux and Windows: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`. Each archive, `hivex-vX.Y.Z-<target>.tar.gz` (`.zip` on Windows), contains the executable, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and has a `.sha256` checksum file beside it. Download yours from the Releases page or with the GitHub CLI, check it and put `hivex` (`hivex.exe` on Windows) on your `PATH`:
 
 ```sh
-gh release download v0.17.1 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
-shasum -a 256 -c hivex-v0.17.1-aarch64-apple-darwin.tar.gz.sha256
-tar -xzf hivex-v0.17.1-aarch64-apple-darwin.tar.gz
+gh release download v0.17.2 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
+shasum -a 256 -c hivex-v0.17.2-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf hivex-v0.17.2-aarch64-apple-darwin.tar.gz
 ```
 
-The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with stable Rust; `--force` replaces an installed version:
+The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with Cargo. Cargo compiles with the toolchain rustup selects where the command runs, not with the tag's `rust-toolchain.toml`, and HiveX declares no minimum Rust version, so name the release that file pins with `+<release>`, as below for this tag; rustup installs it if it is missing, unless its automatic installation is disabled, in which case run `rustup toolchain install <release>` first. `--force` replaces an installed version:
 
 ```sh
-cargo install --git https://github.com/H1V35/hivex --tag v0.17.1 --locked hivex --bin hivex --force
+cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.17.2 --locked hivex --bin hivex --force
 ```
 
 Then run `hivex init` in the project root. Versions up to 0.11.1 were installed from the npm package `@h1v35/hivex`, now deprecated; existing projects [migrate from npm](#migrate-from-npm).
@@ -34,12 +34,12 @@ Then run `hivex init` in the project root. Versions up to 0.11.1 were installed 
 
 ```json
 {
-  "version": "0.17.1",
+  "version": "0.17.2",
   "include": ["docs/**/*.md"]
 }
 ```
 
-`init` writes the installed version when it creates `hivex.json`, and fails with `VERSION_MISMATCH` (details `installed` and `pinned`) before writing anything when the project pins another release. `update` adds the pin to an existing `hivex.json` or moves it forward to the installed release, reported as `hivex.json` in `updated`; it fails with `VERSION_MISMATCH` rather than move the pin back. All other commands except [`hook`](#enforce-recovery-with-host-hooks), which reads no pin, keep working and add `"versionWarning":{"installed":…,"pinned":…,"install":…}` to their result, where `install` is the command that installs the pinned release, `cargo install --git https://github.com/H1V35/hivex --tag vX.Y.Z --locked hivex --bin hivex --force`. A missing pin imposes nothing; an invalid one fails with `INVALID_CONFIG`.
+`init` writes the installed version when it creates `hivex.json`, and fails with `VERSION_MISMATCH` (details `installed` and `pinned`) before writing anything when the project pins another release. `update` adds the pin to an existing `hivex.json` or moves it forward to the installed release, reported as `hivex.json` in `updated`; it fails with `VERSION_MISMATCH` rather than move the pin back. All other commands except [`hook`](#enforce-recovery-with-host-hooks), which reads no pin, keep working and add `"versionWarning":{"installed":…,"pinned":…,"install":…}` to their result, where `install` is the command that installs the pinned release, `cargo install --git https://github.com/H1V35/hivex --tag vX.Y.Z --locked hivex --bin hivex --force`. It names no Rust release, because the installed executable does not know which one the pinned tag's `rust-toolchain.toml` names; add it as `+<release>`, as in [the Cargo installation](#install-the-cli). A missing pin imposes nothing; an invalid one fails with `INVALID_CONFIG`.
 
 Commit `hivex.json` so collaborators and agents use the same release. The guide for a pinned release is `https://github.com/H1V35/hivex/blob/vX.Y.Z/docs/guide.md`; `hivex --help` lists the installed command contract.
 
@@ -145,7 +145,7 @@ An extension adds skills and project files to the bundled foundation for a parti
 Install an extension in a new project with `hivex init --extension <repository>`, where `<repository>` is `OWNER/REPO` on GitHub, a Git URL (including `user@host:path`), an absolute path or a path starting with `./` or `../`, resolved from the project root. HiveX needs `git`; private repositories need Git credentials, for example `gh auth setup-git`. `init` pins the newest release in `hivex.json`:
 
 ```json
-{"version": "0.17.1", "extensions": [{"repository": "OWNER/REPO", "version": "1.2.0"}]}
+{"version": "0.17.2", "extensions": [{"repository": "OWNER/REPO", "version": "1.2.0"}]}
 ```
 
 A project that already has `hivex.json` lists extensions there instead; `init --extension` refuses to change an existing configuration. `init` installs each pinned release, so every machine gets the same files, and `update` moves each extension to its newest release, rewrites its skills and records the new versions. Project files keep the rule of every project file: created when missing, never changed afterwards; an extension's `.gitignore` only starts a missing one, to which the managed rules are appended. HiveX fetches exactly the `refs/tags/vX.Y.Z` tag, without line-ending conversion, validates it before caching it in the ignored `.hivex/extensions/` (a real directory, never a link) under a name derived from the repository, and keeps only the pinned release of each repository there. Extension files keep their Unix execute permission; symbolic links inside an extension are skipped, and linked source directories or names that could leave the tree make it invalid.
@@ -256,7 +256,7 @@ The former #152 check-context optimization is superseded by runtime retirement, 
 
 ## Development
 
-Use stable Rust and Git 2.45 or newer. The [engineering guideline](guidelines/engineering.md) and [Rust quality standard](guidelines/rust-quality.md) own review, checks and module boundaries.
+Use the Rust release pinned in `rust-toolchain.toml` and Git 2.45 or newer; HiveX declares no minimum Rust version. The [engineering guideline](guidelines/engineering.md) and [Rust quality standard](guidelines/rust-quality.md) own review, checks and module boundaries.
 
 ```sh
 cargo fmt --check

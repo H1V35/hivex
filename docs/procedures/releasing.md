@@ -2,7 +2,7 @@
 title: "Release publication"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-10-19
+updated_at: 2026-12-01
 tags: [release, distribution]
 ---
 
@@ -13,7 +13,7 @@ A release is a Git tag `vX.Y.Z` on `main` whose version equals the one in `Cargo
 ## Prepare the version
 
 1. Set the new version in `Cargo.toml` and run `cargo update --workspace` so `Cargo.lock` records it.
-2. Update the release-specific examples in `README.md` and the [guide](../guide.md#install-the-cli), and the documents whose content changes with the release.
+2. Update the release-specific examples in `README.md` and the [guide](../guide.md#install-the-cli), including the Rust release their `cargo +<release> install` names from `rust-toolchain.toml`, and the documents whose content changes with the release.
 3. Merge the change into `main` through a reviewed pull request whose `quality` check passed, under the [tracker procedure](issue-tracker.md).
 
 Pushing the tag publishes the release, so it requires the owner's approval for that version and revision. Approval of another version or revision does not carry over.
@@ -39,6 +39,6 @@ gh release download vX.Y.Z --repo H1V35/hivex --pattern "*aarch64-apple-darwin.t
 shasum -a 256 -c hivex-vX.Y.Z-aarch64-apple-darwin.tar.gz.sha256
 ```
 
-Run the extracted `hivex --help` and `hivex init` in a temporary project, and check that `cargo install --git https://github.com/H1V35/hivex --tag vX.Y.Z --locked hivex --bin hivex --force` installs the same version. The Quality workflow tests the CLI contracts on macOS ARM64, Linux x86_64 and Windows x86_64; the `x86_64-apple-darwin` executable is built on the ARM64 runner without running them.
+Run the extracted `hivex --help` and `hivex init` in a temporary project, and check that `cargo +<release> install --git https://github.com/H1V35/hivex --tag vX.Y.Z --locked hivex --bin hivex --force`, with the Rust release the tag's `rust-toolchain.toml` pins, installs the same version. The Quality workflow tests the CLI contracts on macOS ARM64, Linux x86_64 and Windows x86_64; the `x86_64-apple-darwin` executable is built on the ARM64 runner without running them.
 
 Never move, delete or recreate the tag of a published release, and never replace its archives with a local build. Publish a correction as a new version.

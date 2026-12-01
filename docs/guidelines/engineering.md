@@ -2,7 +2,7 @@
 title: Engineering workflow
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-11-26
+updated_at: 2026-12-01
 tags: [engineering, quality, workflow]
 ---
 
@@ -27,7 +27,7 @@ Choose verification for the affected surfaces. Code changes require typechecking
 
 GitHub Actions runs Quality on ephemeral GitHub-hosted `macos-15`, `ubuntu-latest` and `windows-latest` runners; a final `quality` job, which the `main` ruleset requires, passes only when every platform passed. The owner approved retiring the personal Mac runner in preparation for public contributions. PRs receive read-only repository permissions and no stored credentials or publishing secrets. Do not reconnect a personal workstation or introduce a `pull_request_target` checkout of untrusted code. A queued, skipped or interrupted run is not a pass. Local verification remains required when CI is unavailable. See the [CI procedure](../procedures/self-hosted-runner.md) for the execution boundary and checks.
 
-Use Cargo with the committed lockfile for the runtime, development tools and tests. Dependabot proposes grouped weekly Cargo updates and GitHub Actions updates as pull requests; they pass the same `quality` check and remain subject to the owner's merge decision. The stable toolchain in `rust-toolchain.toml`, two-space rustfmt, Clippy all + pedantic with warnings denied, source-quality and domain-dependency gates, and behavioral checks form the development gate. The [Rust quality standard](rust-quality.md) defines their scope, thresholds and analyzer limits. TypeScript, JavaScript and Bun are retired from HiveX development under the owner's clarification of [#80](https://github.com/H1V35/hivex/issues/80).
+Use Cargo with the committed lockfile for the runtime, development tools and tests. Dependabot proposes grouped weekly Cargo updates and GitHub Actions updates as pull requests; they pass the same `quality` check and remain subject to the owner's merge decision. The Rust release pinned in `rust-toolchain.toml`, two-space rustfmt, Clippy all + pedantic with warnings denied, source-quality and domain-dependency gates, and behavioral checks form the development gate. The [Rust quality standard](rust-quality.md) defines their scope, thresholds and analyzer limits. TypeScript, JavaScript and Bun are retired from HiveX development under the owner's clarification of [#80](https://github.com/H1V35/hivex/issues/80).
 
 Follow [ADR 0013](../adr/0013-domain-modules-and-execution-integrations.md) for the modular monolith. Documents own source selection, parsing, coordinates, lexical search and authored relationships; foundation owns safe missing-file preparation, project updates and ponytail plugin installation; CLI composes those operations and owns argument parsing/output. Documents and foundation cannot import each other or CLI. Shared errors and compatible Markdown utilities remain small. The [Rust quality standard](rust-quality.md#domain-boundaries) records the permitted dependency matrix. Public CLI tests exercise the compiled executable; fixed legacy bytes verify preservation, without retaining graph/model behavior or a synthetic app-server.
 

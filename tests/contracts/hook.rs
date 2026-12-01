@@ -407,7 +407,7 @@ fn markers_are_empty_and_named_only_by_hashes() {
   }
   assert_eq!(fs::read(markers[0].path()).unwrap().len(), 0);
   // Expiry removes old markers only, never another file in the directory.
-  let month = SystemTime::now() - Duration::from_secs(30 * 24 * 60 * 60);
+  let month = SystemTime::now() - Duration::from_hours(30 * 24);
   p.write("tmp/hivex-hook/notes.txt", "kept");
   for path in [markers[0].path(), p.path("tmp/hivex-hook/notes.txt")] {
     fs::File::options()
