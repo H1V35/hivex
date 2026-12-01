@@ -740,16 +740,20 @@ fn explicit_end(
   starts: &BTreeMap<usize, usize>,
   line_count: usize,
 ) -> usize {
-  headings
-    .iter()
-    .position(|heading| offset < heading.end)
+  own_heading(headings, offset)
     .or(headings.len().checked_sub(1))
     .map_or(line_count, |index| {
       section_end(headings, index, starts, line_count)
     })
 }
 
-fn ambiguous_anchor(id: &str, first_line: usize, line: usize) -> HiveXError {
+/// The heading whose section an explicit anchor at `offset` names: the one whose text contains
+/// it, otherwise the nearest following one.
+fn own_heading(headings: &[Heading], offset: usize) -> Option<usize> {
+  headings.iter().position(|heading| offset < heading.end)
+}
+
+pub fn ambiguous_anchor(id: &str, first_line: usize, line: usize) -> HiveXError {
   HiveXError::new("AMBIGUOUS_ANCHOR", "Document contains a duplicate anchor").with_details(json!({
     "anchor": id,
     "cause": "the same anchor ID names more than one target section",
@@ -758,7 +762,8 @@ fn ambiguous_anchor(id: &str, first_line: usize, line: usize) -> HiveXError {
   }))
 }
 
-/// Return root heading slugs and explicit empty `<a id="…"></a>` anchors.
+/// Return root heading slugs and explicit empty `<a id="…"></a>` anchors in document order, a
+/// repeated ID included; [`named`] resolves an ID and [`duplicates`] lists the repetitions.
 ///
 /// Heading ranges include the heading through the next same-or-higher heading.
 /// An explicit ID starts at its marker and ends with its nearest following
@@ -769,9 +774,18 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
     return Ok(Vec::new());
   }
   let (starts, line_count) = line_positions(text, &scan);
+  let ids = heading_ids(&scan);
+  // A marker that repeats the ID of the heading whose section it names stands for it (#279).
+  let marked: HashSet<usize> = scan
+    .explicit_anchors
+    .iter()
+    .filter_map(|marker| {
+      own_heading(&scan.headings, marker.offset).filter(|index| ids[*index] == marker.id)
+    })
+    .collect();
   let mut anchors = Vec::new();
-  for ((index, heading), id) in scan.headings.iter().enumerate().zip(heading_ids(&scan)) {
-    if !id.is_empty() {
+  for ((index, heading), id) in scan.headings.iter().enumerate().zip(ids) {
+    if !id.is_empty() && !marked.contains(&index) {
       anchors.push(Anchor {
         id,
         line_start: starts[&heading.start],
@@ -788,18 +802,36 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
     });
   }
   anchors.sort_by_key(|anchor| (anchor.line_start, anchor.line_end));
-  let mut seen = HashMap::new();
-  for anchor in &anchors {
-    if let Some(first_line) = seen.insert(anchor.id.clone(), anchor.line_start) {
-      return Err(ambiguous_anchor(&anchor.id, first_line, anchor.line_start));
-    }
-  }
   Ok(anchors)
+}
+
+/// The anchor `id` names, if any; an `AMBIGUOUS_ANCHOR` error when it names more than one
+/// section. A repeated ID affects only the links to it (#279).
+pub fn named<'a>(anchors: &'a [Anchor], id: &str) -> Result<Option<&'a Anchor>> {
+  let mut matching = anchors.iter().filter(|anchor| anchor.id == id);
+  let first = matching.next();
+  match (first, matching.next()) {
+    (Some(first), Some(other)) => Err(ambiguous_anchor(id, first.line_start, other.line_start)),
+    _ => Ok(first),
+  }
+}
+
+/// Each anchor whose ID an earlier anchor of the document already takes, with that first line.
+pub fn duplicates(anchors: &[Anchor]) -> Vec<(usize, &Anchor)> {
+  let mut first = HashMap::new();
+  anchors
+    .iter()
+    .enumerate()
+    .filter_map(|(index, anchor)| {
+      let earlier = *first.entry(anchor.id.as_str()).or_insert(index);
+      (earlier != index).then(|| (anchors[earlier].line_start, anchor))
+    })
+    .collect()
 }
 
 #[cfg(test)]
 mod tests {
-  use super::{Anchor, RelationKind, anchors, parse};
+  use super::{Anchor, RelationKind, anchors, duplicates, named, parse};
 
   #[test]
   fn parses_only_the_root_relationships_block_with_original_lines() {
@@ -873,9 +905,28 @@ mod tests {
         .all(|value: &Anchor| value.line_end >= value.line_start)
     );
 
-    let error =
-      anchors("## Same\n<a id=\"same\"></a>\n").expect_err("heading and explicit ID collide");
-    assert_eq!(error.code, "AMBIGUOUS_ANCHOR");
+    // A marker that repeats its own heading's ID, before it or in its text, names that section.
+    for source in [
+      "<a id=\"same\"></a>\n## Same\n",
+      "## <a id=\"same\"></a>Same\ntext\n",
+    ] {
+      let values = anchors(source).expect("one anchor for the section");
+      let found = named(&values, "same")
+        .expect("not ambiguous")
+        .expect("named");
+      assert_eq!((found.line_start, found.line_end), (1, 2), "{source}");
+    }
+    // Any other collision is ambiguous: a marker after its heading, two markers, another heading.
+    for source in [
+      "## Same\n<a id=\"same\"></a>\n",
+      "<a id=\"same\"></a>\n<a id=\"same\"></a>\n## Same\n",
+      "<a id=\"other\"></a>\n## Same\n## Other\n",
+    ] {
+      let values = anchors(source).expect("a repeated ID does not fail the document");
+      let error = named(&values, &values[0].id).expect_err("the ID names two sections");
+      assert_eq!(error.code, "AMBIGUOUS_ANCHOR", "{source}");
+      assert_eq!(duplicates(&values).len(), 1, "{source}");
+    }
   }
 
   /// Expected IDs are the ones GitHub rendered for this document on 2026-12-01.

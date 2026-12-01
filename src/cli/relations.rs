@@ -31,8 +31,9 @@ pub fn command(args: &[String]) -> Result<Value> {
     .ok_or_else(|| invalid("--direction must be outgoing, incoming or both"))?;
   let limit = arguments.count("limit", 20, 2_048)?;
   let max_bytes = page::max_bytes(&arguments)?;
-  let project = load_project(arguments.root())?;
-  let relations = authored_relations(&project, document, direction)?;
+  let mut project = load_project(arguments.root())?;
+  let (relations, unresolved) = authored_relations(&project, document, direction)?;
+  project.warnings.extend(unresolved);
   let key = hash(&json!([project.snapshot, document, direction, limit, max_bytes]).to_string());
   let cursor = Cursor {
     version: "r1",

@@ -51,7 +51,8 @@ pub struct Project {
   /// Identity of the selected documents' versions and the selection rules.
   pub snapshot: String,
   pub documents: Vec<Document>,
-  /// Sources that could not be inspected or loaded; their presence makes coverage partial.
+  /// Sources that could not be inspected or loaded, and the declarations a query left
+  /// unresolved; their presence makes coverage partial.
   pub warnings: Vec<Warning>,
 }
 

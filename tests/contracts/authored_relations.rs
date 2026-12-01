@@ -128,6 +128,95 @@ fn malformed_declarations_and_ambiguous_anchors_are_diagnostics() {
   );
 }
 
+/// A marker that repeats another heading's ID on line 6 makes only `#policy` ambiguous.
+const REPEATED_POLICY: &str =
+  "# Rules\n\n## Policy\nFirst.\n\n<a id=\"policy\"></a>\n## Other\nSecond.\n\n## Tests\nThird.\n";
+
+#[test]
+fn a_repeated_anchor_id_affects_only_links_to_it_and_check_locates_it_in_its_document() {
+  let p = Project::new();
+  p.write("rules.md", REPEATED_POLICY);
+  p.write(
+    "a.md",
+    "# A\n\n## Relationships\n- Depends on [Tests](rules.md#tests): another section\n",
+  );
+  let output = p.ok(&["relations", "a.md", "--direction", "outgoing"]);
+  assert_eq!(output["relations"][0]["to"]["lineStart"], 10);
+  let check = p.raw(&["check"]);
+  assert_eq!(check.status.code(), Some(1));
+  let check: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+  assert_eq!(check["totalFindings"], 1);
+  let finding = &check["findings"][0];
+  assert_eq!(
+    (&finding["document"], &finding["line"], &finding["code"]),
+    (&json!("rules.md"), &json!(6), &json!("AMBIGUOUS_ANCHOR"))
+  );
+  assert_eq!(finding["details"]["firstLine"], 3);
+  p.write(
+    "a.md",
+    "# A\n\n## Relationships\n- Depends on [Policy](rules.md#policy): the repeated ID\n",
+  );
+  assert_eq!(
+    p.error(&["relations", "a.md", "--direction", "outgoing"])["error"]["code"],
+    "AMBIGUOUS_ANCHOR"
+  );
+}
+
+#[test]
+fn another_sources_unresolved_declaration_warns_queries_and_is_a_check_finding() {
+  let p = Project::new();
+  p.write("rules.md", format!("{REPEATED_POLICY}Retention needle.\n"));
+  p.write(
+    "broken.md",
+    "# Broken\n\n## Relationships\n- Depends on [Policy](rules.md#policy): ambiguous anchor\n- Depends on [Gone](rules.md#gone): missing anchor\n- Depends on [Missing](missing.md): missing target\n- Depends on [Rules](rules.md): resolves\n",
+  );
+  p.write("other.md", "# Other\n");
+  let unresolved = |output: &serde_json::Value| {
+    assert_eq!(output["status"], "partial");
+    assert_eq!(output["coverage"], "partial");
+    output["warnings"]
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|warning| {
+        assert_eq!(warning["path"], "broken.md");
+        let message = warning["message"].as_str().unwrap();
+        message.split(' ').nth(3).unwrap().to_owned()
+      })
+      .collect::<Vec<_>>()
+  };
+  let lines = ["4", "5", "6"];
+  let unrelated = p.ok(&["relations", "other.md"]);
+  assert_eq!(unrelated["totalRelations"], 0);
+  assert_eq!(unresolved(&unrelated), lines);
+  let incoming = p.ok(&["relations", "rules.md", "--direction", "incoming"]);
+  assert_eq!(incoming["relations"][0]["from"]["lineStart"], 7);
+  assert_eq!(incoming["totalRelations"], 1);
+  assert_eq!(unresolved(&incoming), lines);
+  let located = p.ok(&["search", "needle", "--locate"]);
+  assert_eq!(located["matches"][0]["document"], "rules.md");
+  assert_eq!(
+    located["matches"][0]["relations"]["incoming"],
+    json!(["depends-on"])
+  );
+  assert_eq!(unresolved(&located), lines);
+  // The queried document's own declaration is still a located error.
+  assert_eq!(
+    p.error(&["relations", "broken.md"])["error"]["details"]["line"],
+    4
+  );
+  let check = p.raw(&["check", "--source", "broken.md"]);
+  assert_eq!(check.status.code(), Some(1));
+  let check: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+  let located: Vec<_> = check["findings"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .filter_map(|finding| finding["line"].as_u64())
+    .collect();
+  assert_eq!(located, [4, 5, 6]);
+}
+
 #[test]
 fn targets_do_not_escape_selection_and_history_is_explicit() {
   let p = connected();

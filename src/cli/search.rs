@@ -25,7 +25,7 @@ pub fn command(args: &[String]) -> Result<Value> {
   let sources = arguments.sources();
   let historical = arguments.flag("historical");
   let locating = arguments.flag("locate");
-  let project = load_project(arguments.root())?;
+  let mut project = load_project(arguments.root())?;
   let mut options = json!([
     "context-v1",
     project.snapshot,
@@ -56,7 +56,8 @@ pub fn command(args: &[String]) -> Result<Value> {
   let result = search_sources(&project, &scope, start, limit)?;
   page::check_offset(start, result.total)?;
   let records: Vec<Value> = if locating {
-    let locations = locate(&project, query, result.matches)?;
+    let (locations, unresolved) = locate(&project, query, result.matches)?;
+    project.warnings.extend(unresolved);
     locations.iter().map(|location| json!(location)).collect()
   } else {
     result.matches.iter().map(|found| json!(found)).collect()

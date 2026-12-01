@@ -1,6 +1,7 @@
 use super::markdown::{is_markdown_path, markdown_references};
 use super::metadata;
 use super::navigation::{Direction, Resolver};
+use super::relations::{ambiguous_anchor, anchors, duplicates};
 use super::{Document, Project, has_uri_scheme, percent_decode};
 use crate::error::{HiveXError, Result};
 use serde_json::{Value, json};
@@ -61,6 +62,7 @@ pub fn validate_sources(
           .push(json!({"document":source.id,"version":source.hash,
           "code":error.code,"message":error.message,"details":error.details}));
       }
+      duplicate_anchors(source, &mut result.findings);
       references += check_references(&mut resolver, source, &mut result.findings)?;
       if references > MAX_REFERENCES {
         return Err(reference_limit());
@@ -85,6 +87,19 @@ fn finding_limit() -> HiveXError {
     "CHECK_LIMIT",
     "Validation exceeds 2048 findings; narrow source selection",
   )
+}
+
+/// Append a finding, in the document and on its line, for each anchor ID it repeats (#279).
+fn duplicate_anchors(source: &Document, findings: &mut Vec<Value>) {
+  // A document whose anchors cannot be scanned already has the relations check's ANCHOR_LIMIT.
+  let records = anchors(&source.text).unwrap_or_default();
+  for (first_line, anchor) in duplicates(&records) {
+    let error = ambiguous_anchor(&anchor.id, first_line, anchor.line_start);
+    findings.push(
+      json!({"document":source.id,"version":source.hash,"line":anchor.line_start,
+      "code":error.code,"message":error.message,"details":error.details}),
+    );
+  }
 }
 
 /// Whether a Markdown link destination refers to a local Markdown source or anchor.

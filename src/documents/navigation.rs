@@ -1,5 +1,7 @@
-use super::relations::{Anchor, DraftRelation, MAX_RELATIONS, RelationKind, anchors, parse};
-use super::{Document, Project, has_uri_scheme, normalize_path, percent_decode, raw_line_ranges};
+use super::relations::{Anchor, DraftRelation, MAX_RELATIONS, RelationKind, anchors, named, parse};
+use super::{
+  Document, Project, Warning, has_uri_scheme, normalize_path, percent_decode, raw_line_ranges,
+};
 use crate::error::{HiveXError, Result};
 use serde::Serialize;
 use serde_json::json;
@@ -55,6 +57,10 @@ pub struct AuthoredRelation {
   pub reason: String,
 }
 
+/// A result whose inner error is a target that resolves to no section: a target document that is
+/// not a selected source, or an anchor that is missing or ambiguous.
+type Resolution<T> = Result<Result<T>>;
+
 fn invalid(source: &Document, line: usize, message: &str) -> HiveXError {
   HiveXError::new("INVALID_RELATION", message).with_details(json!({
     "document":source.id,"line":line,"version":source.hash
@@ -96,7 +102,7 @@ fn target_document<'a>(
   source: &Document,
   raw: &str,
   line: usize,
-) -> Result<&'a Document> {
+) -> Resolution<&'a Document> {
   let (path, _) = target_parts(source, raw, line)?;
   let decoded =
     percent_decode(path).ok_or_else(|| invalid(source, line, "Invalid target percent encoding"))?;
@@ -114,17 +120,21 @@ fn target_document<'a>(
     source_path.parent().expect("source has root").join(decoded)
   };
   let normalized = normalize_path(&absolute);
-  let relative = normalized
-    .strip_prefix(&project.root)
-    .map_err(|_| invalid(source, line, "Relation target escapes the project"))?;
+  let Ok(relative) = normalized.strip_prefix(&project.root) else {
+    return Ok(Err(invalid(
+      source,
+      line,
+      "Relation target escapes the project",
+    )));
+  };
   let id = relative.to_string_lossy().replace('\\', "/");
-  project.document(&id).ok_or_else(|| {
+  Ok(project.document(&id).ok_or_else(|| {
     invalid(
       source,
       line,
       "Relation target is not a selected Markdown source",
     )
-  })
+  }))
 }
 
 struct SourceIndex {
@@ -136,6 +146,8 @@ pub(super) struct Resolver<'a> {
   project: &'a Project,
   indexes: HashMap<String, SourceIndex>,
   anchor_count: usize,
+  /// The declarations of other sources left unresolved.
+  warnings: Vec<Warning>,
 }
 
 impl<'a> Resolver<'a> {
@@ -144,9 +156,10 @@ impl<'a> Resolver<'a> {
       project,
       indexes: HashMap::new(),
       anchor_count: 0,
+      warnings: Vec::new(),
     }
   }
-  fn reference(&mut self, document: &Document, anchor: Option<&str>) -> Result<Reference> {
+  fn reference(&mut self, document: &Document, anchor: Option<&str>) -> Resolution<Reference> {
     let index = self
       .indexes
       .entry(document.id.clone())
@@ -160,7 +173,7 @@ impl<'a> Resolver<'a> {
         let id =
           percent_decode(id).ok_or_else(|| invalid(document, 1, "Invalid anchor encoding"))?;
         let count = &mut self.anchor_count;
-        let found = index
+        let records = index
           .anchors
           .get_or_insert_with(|| {
             let records = anchors(&document.text)?;
@@ -174,21 +187,23 @@ impl<'a> Resolver<'a> {
             Ok(records)
           })
           .as_ref()
-          .map_err(Clone::clone)?
-          .iter()
-          .find(|anchor| anchor.id == id)
-          .ok_or_else(|| invalid(document, 1, "Relation anchor does not exist"))?;
+          .map_err(Clone::clone)?;
+        let found = match named(records, &id) {
+          Ok(Some(found)) => found,
+          Ok(None) => return Ok(Err(invalid(document, 1, "Relation anchor does not exist"))),
+          Err(ambiguous) => return Ok(Err(ambiguous)),
+        };
         (Some(id), found.line_start, found.line_end)
       }
     };
-    Ok(Reference {
+    Ok(Ok(Reference {
       document: document.id.clone(),
       anchor: identifier,
       version: document.hash.clone(),
       historical: document.historical,
       line_start,
       line_end,
-    })
+    }))
   }
 
   pub(super) fn source_reference(
@@ -204,31 +219,43 @@ impl<'a> Resolver<'a> {
     let document = if path.is_empty() {
       source
     } else {
-      target_document(self.project, source, path, line)?
+      target_document(self.project, source, path, line).flatten()?
     };
-    self.reference(document, fragment)
+    self.reference(document, fragment).flatten()
   }
 
-  fn resolve(&mut self, source: &Document, relation: DraftRelation) -> Result<AuthoredRelation> {
-    let target = target_document(self.project, source, &relation.target, relation.line_start)?;
-    let (_, anchor) = target_parts(source, &relation.target, relation.line_start)?;
-    let mut from = self.reference(source, None)?;
-    from.line_start = relation.line_start;
+  fn resolve(
+    &mut self,
+    source: &Document,
+    relation: DraftRelation,
+  ) -> Resolution<AuthoredRelation> {
+    let line = relation.line_start;
+    let target = match target_document(self.project, source, &relation.target, line)? {
+      Ok(target) => target,
+      Err(missing) => return Ok(Err(missing)),
+    };
+    let (_, anchor) = target_parts(source, &relation.target, line)?;
+    let mut from = self.reference(source, None).flatten()?;
+    from.line_start = line;
     from.line_end = relation.line_end;
-    let to = self.reference(target, anchor).map_err(|mut error| {
+    let declared = |mut error: HiveXError| {
       error.details = Some(json!({
-        "document":source.id,"line":relation.line_start,
+        "document":source.id,"line":line,
         "target":relation.target,"targetDetails":error.details
       }));
       error
-    })?;
-    Ok(AuthoredRelation {
+    };
+    let to = match self.reference(target, anchor).map_err(declared)? {
+      Ok(to) => to,
+      Err(unresolved) => return Ok(Err(declared(unresolved))),
+    };
+    Ok(Ok(AuthoredRelation {
       kind: relation.kind,
       literal: relation.kind.literal(),
       from,
       to,
       reason: relation.reason,
-    })
+    }))
   }
 
   pub(super) fn relations(
@@ -249,7 +276,7 @@ impl<'a> Resolver<'a> {
       .documents
       .iter()
       .filter(|source| source.id == id || (direction != Direction::Outgoing && !source.historical));
-    let mut result = self.declarations(sources)?;
+    let mut result = self.declarations(sources, Some(id))?;
     result.retain(|relation| {
       direction.includes(relation.from.document == id, relation.to.document == id)
     });
@@ -257,10 +284,13 @@ impl<'a> Resolver<'a> {
     Ok(result)
   }
 
-  /// Every declaration of `sources`, resolved; a duplicate is an error.
+  /// Every declaration of `sources`, resolved; a duplicate is an error. A target that resolves
+  /// to no section is an error in a declaration of `strict`; another source's declaration is left
+  /// out with a warning, so the query continues with partial coverage (#279).
   fn declarations<'d>(
     &mut self,
     sources: impl Iterator<Item = &'d Document>,
+    strict: Option<&str>,
   ) -> Result<Vec<AuthoredRelation>> {
     let mut result = Vec::new();
     let mut seen = HashSet::new();
@@ -280,7 +310,21 @@ impl<'a> Resolver<'a> {
             ),
           );
         }
-        let resolved = self.resolve(source, relation)?;
+        let (line, target) = (relation.line_start, relation.target.clone());
+        let resolved = match self.resolve(source, relation)? {
+          Ok(resolved) => resolved,
+          Err(error) if strict == Some(source.id.as_str()) => return Err(error),
+          Err(error) => {
+            self.warnings.push(Warning {
+              path: source.id.clone(),
+              message: format!(
+                "Relation on line {line} to {target} is unresolved: {}",
+                error.message
+              ),
+            });
+            continue;
+          }
+        };
         let identity = (
           resolved.literal,
           resolved.from.document.clone(),
@@ -319,20 +363,30 @@ fn located(mut error: HiveXError, source: &Document) -> HiveXError {
   error
 }
 
+/// The relationships of document `id`, and a warning for each declaration of another source that
+/// was left unresolved.
 pub fn relations(
   project: &Project,
   id: &str,
   direction: Direction,
-) -> Result<Vec<AuthoredRelation>> {
-  Resolver::new(project).relations(id, direction)
+) -> Result<(Vec<AuthoredRelation>, Vec<Warning>)> {
+  let mut resolver = Resolver::new(project);
+  let relations = resolver.relations(id, direction)?;
+  Ok((relations, resolver.warnings))
 }
 
 /// The declarations of ordinary sources and of `documents`, resolved in one scan, so each
 /// document's outgoing and incoming relationships come from the same coverage `relations` uses.
-pub(super) fn declarations(project: &Project, documents: &[&str]) -> Result<Vec<AuthoredRelation>> {
+/// Each declaration left unresolved has a warning instead.
+pub(super) fn declarations(
+  project: &Project,
+  documents: &[&str],
+) -> Result<(Vec<AuthoredRelation>, Vec<Warning>)> {
   let sources = project
     .documents
     .iter()
     .filter(|source| !source.historical || documents.contains(&source.id.as_str()));
-  Resolver::new(project).declarations(sources)
+  let mut resolver = Resolver::new(project);
+  let declarations = resolver.declarations(sources, None)?;
+  Ok((declarations, resolver.warnings))
 }
