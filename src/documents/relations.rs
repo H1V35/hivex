@@ -3,9 +3,11 @@ use super::markdown::{frontmatter, markdown_options};
 use super::{line_content, raw_line_ranges};
 use crate::error::{HiveXError, Result};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
+use regex::Regex;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ops::Range;
+use std::sync::OnceLock;
 use url::Url;
 
 pub const MAX_RELATIONS: usize = 2_048;
@@ -124,7 +126,8 @@ impl MarkdownScan {
       }
       Event::SoftBreak | Event::HardBreak => {
         if let Some(heading) = &mut self.heading {
-          heading.text.push(' ');
+          // A line break is not a space in GitHub's heading ID, which drops it.
+          heading.text.push('\n');
         }
       }
       Event::Html(html) | Event::InlineHtml(html) if self.blockquote_depth == 0 => {
@@ -368,7 +371,7 @@ pub(super) fn enclosing(text: &str, line: usize) -> Result<(Vec<String>, (usize,
   );
   let headings = path
     .into_iter()
-    .map(|index| scan.headings[index].text.trim().to_owned())
+    .map(|index| scan.headings[index].text.trim().replace('\n', " "))
     .collect();
   Ok((headings, lines))
 }
@@ -582,17 +585,15 @@ pub fn parse(text: &str) -> Result<Vec<DraftRelation>> {
   Ok(relations)
 }
 
+/// GitHub's heading ID: lowercase each character, keep only Unicode word characters,
+/// hyphens and spaces, then turn each space into a hyphen.
 fn github_slug(text: &str) -> String {
-  const REMOVED: &str = "!\"#$%&'()*+,./:;<=>?@[\\]^`{|}~";
-  text
-    .to_lowercase()
-    .chars()
-    .filter_map(|character| match character {
-      value if REMOVED.contains(value) => None,
-      value if value.is_whitespace() => Some('-'),
-      value => Some(value),
-    })
-    .collect()
+  static REMOVED: OnceLock<Regex> = OnceLock::new();
+  let removed =
+    REMOVED.get_or_init(|| Regex::new(r"[^\w\- ]").expect("valid heading ID expression"));
+  // Per character, as GitHub does: a final `Σ` becomes `σ`, not `ς`.
+  let lowercase: String = text.chars().flat_map(char::to_lowercase).collect();
+  removed.replace_all(&lowercase, "").replace(' ', "-")
 }
 
 fn unique_heading_slug(
@@ -671,10 +672,11 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
   let mut used = HashSet::new();
   let mut anchors = Vec::new();
   for (index, heading) in scan.headings.iter().enumerate() {
-    let base = github_slug(&heading.text);
-    if !base.is_empty() {
+    // GitHub counts an empty ID too, so the next heading without one gets `-1`.
+    let id = unique_heading_slug(&github_slug(&heading.text), &mut counts, &mut used);
+    if !id.is_empty() {
       anchors.push(Anchor {
-        id: unique_heading_slug(&base, &mut counts, &mut used),
+        id,
         line_start: starts[&heading.start],
         line_end: section_end(&scan.headings, index, &starts, line_count),
       });
@@ -777,6 +779,37 @@ mod tests {
     let error =
       anchors("## Same\n<a id=\"same\"></a>\n").expect_err("heading and explicit ID collide");
     assert_eq!(error.code, "AMBIGUOUS_ANCHOR");
+  }
+
+  /// Expected IDs are the ones GitHub rendered for this document on 2026-12-01.
+  #[test]
+  fn heading_ids_match_github_for_unicode_punctuation_and_symbols() {
+    let source = "# Decision — never in a hook\n## A → B «quoted»\n## 🎉 Emoji party\n## Canción de Ñandú ÁÉÍ\n## UPPER Case\n## two  spaces\n## snake_case_name\n## ΟΔΟΣ ΣΑΣ\n## family 👨\u{200d}👩\u{200d}👧 zwj\n## tab\there and nbsp\u{a0}here\nSetext first\nsecond line\n---\n## Repeat\n## Repeat\n## Repeat-1\n## Repeat\n## 🎉\n## 🎉\n";
+    let values = anchors(source).expect("unique heading IDs");
+    assert_eq!(
+      values
+        .iter()
+        .map(|value| value.id.as_str())
+        .collect::<Vec<_>>(),
+      vec![
+        "decision--never-in-a-hook",
+        "a--b-quoted",
+        "-emoji-party",
+        "canción-de-ñandú-áéí",
+        "upper-case",
+        "two--spaces",
+        "snake_case_name",
+        "οδοσ-σασ",
+        "family-\u{200d}\u{200d}-zwj",
+        "tabhere-and-nbsphere",
+        "setext-firstsecond-line",
+        "repeat",
+        "repeat-1",
+        "repeat-1-1",
+        "repeat-2",
+        "-1",
+      ]
+    );
   }
 
   #[test]
