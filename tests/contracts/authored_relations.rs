@@ -290,6 +290,39 @@ fn many_unresolved_declarations_still_fit_the_response() {
   let located = p.ok(&["search", "needle", "--locate"]);
   assert_eq!(located["matches"][0]["document"], "other.md");
   assert_eq!(located["warnings"], expected);
+
+  // One target broken in each of 600 documents: a warning for each of the first 10, and one that
+  // counts the rest.
+  let p = Project::new();
+  p.write("target.md", "# Target\n");
+  p.write(
+    "other.md",
+    "# Other\nRetention needle.\n\n## Relationships\n- Depends on [Target](target.md): resolves\n",
+  );
+  for index in 0..600 {
+    p.write(
+      &format!("broken-{index:03}.md"),
+      "# Broken\n\n## Relationships\n- Depends on [Moved](moved.md): moved away\n",
+    );
+  }
+  let mut expected: Vec<_> = (0..10)
+    .map(|index| {
+      let path = format!("broken-{index:03}.md");
+      json!({"path": path, "message": format!("Unresolved relations: 1, the first on line 4 (Relation target is not a selected Markdown source); check --source {path} locates each")})
+    })
+    .collect();
+  expected.push(json!({"path": ".", "message": "Unresolved relations: 590 in 590 more sources; check locates each"}));
+  let expected = json!(expected);
+  let relations = p.ok(&["relations", "other.md"]);
+  assert_eq!(relations["relations"][0]["to"]["document"], "target.md");
+  assert_eq!(relations["warnings"], expected);
+  let located = p.ok(&["search", "needle", "--locate"]);
+  assert_eq!(located["matches"][0]["document"], "other.md");
+  assert_eq!(
+    located["matches"][0]["relations"]["outgoing"],
+    json!(["depends-on"])
+  );
+  assert_eq!(located["warnings"], expected);
 }
 
 #[test]

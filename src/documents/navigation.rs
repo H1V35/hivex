@@ -150,6 +150,10 @@ fn selected<'a>(
   })
 }
 
+/// The sources whose unresolved declarations each have a warning; one more counts the rest, so
+/// the warnings fit the default `--max-bytes` however many documents a move breaks.
+const WARNED_SOURCES: usize = 10;
+
 struct SourceIndex {
   line_count: usize,
   anchors: Option<Result<HashMap<String, Vec<Anchor>>>>,
@@ -161,6 +165,8 @@ pub(super) struct Resolver<'a> {
   anchor_count: usize,
   /// The declarations of other sources left unresolved.
   warnings: Vec<Warning>,
+  /// The unresolved declarations, and their sources, past [`WARNED_SOURCES`].
+  omitted: (usize, usize),
 }
 
 impl<'a> Resolver<'a> {
@@ -170,6 +176,7 @@ impl<'a> Resolver<'a> {
       indexes: HashMap::new(),
       anchor_count: 0,
       warnings: Vec::new(),
+      omitted: (0, 0),
     }
   }
   /// The range of `document` or of its decoded `anchor`.
@@ -307,7 +314,7 @@ impl<'a> Resolver<'a> {
 
   /// Every declaration of `sources`, resolved; a malformed or duplicate one is an error. A target
   /// that resolves to no section is an error in a declaration of `strict`; another source's
-  /// declaration is left out, and one warning per source counts them, so the query continues
+  /// declaration is left out, and a warning per source counts them, so the query continues
   /// with partial coverage (#279).
   fn declarations<'d>(
     &mut self,
@@ -358,7 +365,8 @@ impl<'a> Resolver<'a> {
   }
 
   /// The first of the `unresolved` declarations of `source`, after all of them were validated, as
-  /// the error when `strict`; otherwise one warning that counts them.
+  /// the error when `strict`; otherwise one warning that counts them, or a count towards the
+  /// summary past [`WARNED_SOURCES`].
   fn unresolved(
     &mut self,
     source: &Document,
@@ -373,6 +381,10 @@ impl<'a> Resolver<'a> {
     if strict {
       return Err(first);
     }
+    if self.warnings.len() == WARNED_SOURCES {
+      self.omitted = (self.omitted.0 + count, self.omitted.1 + 1);
+      return Ok(());
+    }
     self.warnings.push(Warning {
       path: source.id.clone(),
       message: format!(
@@ -381,6 +393,21 @@ impl<'a> Resolver<'a> {
       ),
     });
     Ok(())
+  }
+
+  /// The warnings for the declarations left unresolved, with the summary of those past
+  /// [`WARNED_SOURCES`].
+  fn into_warnings(mut self) -> Vec<Warning> {
+    let (declarations, sources) = self.omitted;
+    if sources > 0 {
+      self.warnings.push(Warning {
+        path: ".".to_owned(),
+        message: format!(
+          "Unresolved relations: {declarations} in {sources} more sources; check locates each"
+        ),
+      });
+    }
+    self.warnings
   }
 }
 
@@ -401,8 +428,8 @@ fn located(mut error: HiveXError, source: &Document) -> HiveXError {
   error
 }
 
-/// The relationships of document `id`, and a warning for each declaration of another source that
-/// was left unresolved.
+/// The relationships of document `id`, and the warnings for the declarations of other sources
+/// left unresolved.
 pub fn relations(
   project: &Project,
   id: &str,
@@ -410,12 +437,12 @@ pub fn relations(
 ) -> Result<(Vec<AuthoredRelation>, Vec<Warning>)> {
   let mut resolver = Resolver::new(project);
   let relations = resolver.relations(id, direction)?;
-  Ok((relations, resolver.warnings))
+  Ok((relations, resolver.into_warnings()))
 }
 
 /// The declarations of ordinary sources and of `documents`, resolved in one scan, so each
-/// document's outgoing and incoming relationships come from the same coverage `relations` uses.
-/// Each declaration left unresolved has a warning instead.
+/// document's outgoing and incoming relationships come from the same coverage `relations` uses,
+/// and the warnings for those left unresolved.
 pub(super) fn declarations(
   project: &Project,
   documents: &[&str],
@@ -426,5 +453,5 @@ pub(super) fn declarations(
     .filter(|source| !source.historical || documents.contains(&source.id.as_str()));
   let mut resolver = Resolver::new(project);
   let declarations = resolver.declarations(sources, None)?;
-  Ok((declarations, resolver.warnings))
+  Ok((declarations, resolver.into_warnings()))
 }
