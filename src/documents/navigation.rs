@@ -349,22 +349,38 @@ impl<'a> Resolver<'a> {
         }
         match self.resolve(source, relation, &target)? {
           Ok(resolved) => result.push(resolved),
-          Err(error) if strict == Some(source.id.as_str()) => return Err(error),
-          Err(error) => unresolved.push((line, error.message)),
+          Err(error) => unresolved.push((line, error)),
         }
       }
-      if let Some((line, cause)) = unresolved.first() {
-        self.warnings.push(Warning {
-          path: source.id.clone(),
-          message: format!(
-            "Unresolved relations: {}, the first on line {line} ({cause}); check --source {} locates each",
-            unresolved.len(),
-            source.id
-          ),
-        });
-      }
+      self.unresolved(source, unresolved, strict == Some(source.id.as_str()))?;
     }
     Ok(result)
+  }
+
+  /// The first of the `unresolved` declarations of `source`, after all of them were validated, as
+  /// the error when `strict`; otherwise one warning that counts them.
+  fn unresolved(
+    &mut self,
+    source: &Document,
+    mut unresolved: Vec<(usize, HiveXError)>,
+    strict: bool,
+  ) -> Result<()> {
+    if unresolved.is_empty() {
+      return Ok(());
+    }
+    let count = unresolved.len();
+    let (line, first) = unresolved.swap_remove(0);
+    if strict {
+      return Err(first);
+    }
+    self.warnings.push(Warning {
+      path: source.id.clone(),
+      message: format!(
+        "Unresolved relations: {count}, the first on line {line} ({}); check --source {} locates each",
+        first.message, source.id
+      ),
+    });
+    Ok(())
   }
 }
 

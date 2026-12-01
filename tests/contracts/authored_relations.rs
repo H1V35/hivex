@@ -254,7 +254,7 @@ fn many_unresolved_declarations_still_fit_the_response() {
 }
 
 #[test]
-fn another_sources_malformed_or_duplicate_declaration_to_a_missing_target_is_an_error() {
+fn malformed_or_duplicate_declarations_are_errors_whether_or_not_their_target_resolves() {
   let p = Project::new();
   p.write("other.md", "# Other\nRetention needle.\n");
   for (entries, line) in [
@@ -262,6 +262,7 @@ fn another_sources_malformed_or_duplicate_declaration_to_a_missing_target_is_an_
       "- Depends on [Missing](missing.md#%FF): invalid fragment\n",
       4,
     ),
+    ("- Depends on [Other](other.md#%FF): invalid fragment\n", 4),
     (
       "- Depends on [Missing](missing.md): twice\n- Depends on [Missing](./missing.md): twice\n",
       5,
@@ -271,12 +272,17 @@ fn another_sources_malformed_or_duplicate_declaration_to_a_missing_target_is_an_
       "broken.md",
       format!("# Broken\n\n## Relationships\n{entries}"),
     );
+    // The queried document's first missing target does not hide a later duplicate entry either.
     for query in [
       &["relations", "other.md"][..],
       &["search", "needle", "--locate"],
+      &["relations", "broken.md"],
     ] {
       let error = &p.error(query)["error"];
       assert_eq!(error["code"], "INVALID_RELATION", "{entries}");
+      let mut fields: Vec<_> = error["details"].as_object().unwrap().keys().collect();
+      fields.sort();
+      assert_eq!(fields, ["document", "line", "version"], "{entries}");
       assert_eq!(
         (&error["details"]["document"], &error["details"]["line"]),
         (&json!("broken.md"), &json!(line))
