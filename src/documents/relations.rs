@@ -751,7 +751,8 @@ pub fn ambiguous_anchor(id: &str, first_line: usize, line: usize) -> HiveXError 
 }
 
 /// Return root heading slugs and explicit empty `<a id="…"></a>` anchors in document order, a
-/// repeated ID included; [`named`] resolves an ID and [`duplicates`] lists the repetitions.
+/// repeated ID included; [`by_id`] indexes them for [`named`] and [`duplicates`] lists the
+/// repetitions.
 ///
 /// Heading ranges include the heading through the next same-or-higher heading.
 /// An explicit ID starts at its marker and ends with the section [`explicit_section`] selects.
@@ -798,14 +799,24 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
   Ok(anchors)
 }
 
-/// The anchor `id` names, if any; an `AMBIGUOUS_ANCHOR` error when it names more than one
-/// section. A repeated ID affects only the links to it (#279).
-pub fn named<'a>(anchors: &'a [Anchor], id: &str) -> Result<Option<&'a Anchor>> {
-  let mut matching = anchors.iter().filter(|anchor| anchor.id == id);
-  let first = matching.next();
-  match (first, matching.next()) {
-    (Some(first), Some(other)) => Err(ambiguous_anchor(id, first.line_start, other.line_start)),
-    _ => Ok(first),
+/// A document's anchors by ID, each in document order, so a lookup does not scan them all.
+pub fn by_id(anchors: Vec<Anchor>) -> HashMap<String, Vec<Anchor>> {
+  let mut indexed: HashMap<String, Vec<Anchor>> = HashMap::new();
+  for anchor in anchors {
+    indexed.entry(anchor.id.clone()).or_default().push(anchor);
+  }
+  indexed
+}
+
+/// The anchor `id` names in a document's [`by_id`] index, if any; an `AMBIGUOUS_ANCHOR` error
+/// when it names more than one section. A repeated ID affects only the links to it (#279).
+pub fn named<'a>(
+  anchors: &'a HashMap<String, Vec<Anchor>>,
+  id: &str,
+) -> Result<Option<&'a Anchor>> {
+  match anchors.get(id).map(Vec::as_slice) {
+    Some([first, other, ..]) => Err(ambiguous_anchor(id, first.line_start, other.line_start)),
+    found => Ok(found.and_then(<[Anchor]>::first)),
   }
 }
 
@@ -824,7 +835,7 @@ pub fn duplicates(anchors: &[Anchor]) -> Vec<(usize, &Anchor)> {
 
 #[cfg(test)]
 mod tests {
-  use super::{Anchor, RelationKind, anchors, duplicates, named, parse};
+  use super::{Anchor, RelationKind, anchors, by_id, duplicates, named, parse};
 
   #[test]
   fn parses_only_the_root_relationships_block_with_original_lines() {
@@ -905,7 +916,7 @@ mod tests {
       "## <a id=\"same\"></a>Same\ntext\n",
       "## Same\n<a id=\"same\"></a>\n",
     ] {
-      let values = anchors(source).expect("one anchor for the section");
+      let values = by_id(anchors(source).expect("one anchor for the section"));
       let found = named(&values, "same")
         .expect("not ambiguous")
         .expect("named");
@@ -920,7 +931,7 @@ mod tests {
     ] {
       let values = anchors(source).expect("a repeated ID does not fail the document");
       let id = values[0].id.clone();
-      let error = named(&values, &id).expect_err("the ID names two sections");
+      let error = named(&by_id(values.clone()), &id).expect_err("the ID names two sections");
       assert_eq!(error.code, "AMBIGUOUS_ANCHOR", "{source}");
       assert_eq!(duplicates(&values).len(), 1, "{source}");
     }

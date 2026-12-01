@@ -1,4 +1,6 @@
-use super::relations::{Anchor, DraftRelation, MAX_RELATIONS, RelationKind, anchors, named, parse};
+use super::relations::{
+  Anchor, DraftRelation, MAX_RELATIONS, RelationKind, anchors, by_id, named, parse,
+};
 use super::{
   Document, Project, Warning, has_uri_scheme, normalize_path, percent_decode, raw_line_ranges,
 };
@@ -139,7 +141,7 @@ fn target_document<'a>(
 
 struct SourceIndex {
   line_count: usize,
-  anchors: Option<Result<Vec<Anchor>>>,
+  anchors: Option<Result<HashMap<String, Vec<Anchor>>>>,
 }
 
 pub(super) struct Resolver<'a> {
@@ -184,7 +186,7 @@ impl<'a> Resolver<'a> {
               ));
             }
             *count += records.len();
-            Ok(records)
+            Ok(by_id(records))
           })
           .as_ref()
           .map_err(Clone::clone)?;
