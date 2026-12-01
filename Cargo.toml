@@ -2,7 +2,6 @@
 name = "hivex"
 version = "0.17.1"
 edition = "2024"
-rust-version = "1.89"
 license = "MIT"
 publish = false
 default-run = "hivex"

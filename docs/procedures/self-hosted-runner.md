@@ -2,7 +2,7 @@
 title: "GitHub Actions execution"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-10-19
+updated_at: 2026-12-01
 tags: [ci, security]
 ---
 
@@ -10,7 +10,7 @@ tags: [ci, security]
 
 Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions. This document keeps its existing path for published-package and historical links.
 
-Each platform job uses the stable toolchain with rustfmt and Clippy selected by `rust-toolchain.toml`. Cargo performs all checks; source verification does not require Bun or Node.js. A final `quality` job, which the `main` ruleset requires, passes only when every platform job passed. The committed Cargo lockfile remains frozen.
+Each platform job uses the Rust release, rustfmt and Clippy pinned by `rust-toolchain.toml`, which rustup installs on the runner. Cargo performs all checks; source verification does not require Bun or Node.js. A final `quality` job, which the `main` ruleset requires, passes only when every platform job passed. The committed Cargo lockfile remains frozen.
 
 Pull requests run with read-only repository permissions, checkout credentials are not persisted, and the workflow receives no publishing credentials or repository secrets. Release publication runs only in the tag-triggered Release workflow under the [release procedure](releasing.md). Do not execute public contributions on a personal workstation or use `pull_request_target` to check out and execute an untrusted branch. GitHub's fork-approval policy is an additional control, not a substitute for isolated execution.
 

@@ -20,7 +20,7 @@ shasum -a 256 -c hivex-v0.17.1-aarch64-apple-darwin.tar.gz.sha256
 tar -xzf hivex-v0.17.1-aarch64-apple-darwin.tar.gz
 ```
 
-The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with stable Rust; `--force` replaces an installed version:
+The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with the Rust release its `rust-toolchain.toml` pins; `--force` replaces an installed version:
 
 ```sh
 cargo install --git https://github.com/H1V35/hivex --tag v0.17.1 --locked hivex --bin hivex --force
@@ -256,7 +256,7 @@ The former #152 check-context optimization is superseded by runtime retirement, 
 
 ## Development
 
-Use stable Rust and Git 2.45 or newer. The [engineering guideline](guidelines/engineering.md) and [Rust quality standard](guidelines/rust-quality.md) own review, checks and module boundaries.
+Use the Rust release pinned in `rust-toolchain.toml` and Git 2.45 or newer; HiveX declares no minimum Rust version. The [engineering guideline](guidelines/engineering.md) and [Rust quality standard](guidelines/rust-quality.md) own review, checks and module boundaries.
 
 ```sh
 cargo fmt --check

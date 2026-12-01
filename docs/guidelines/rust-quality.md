@@ -2,7 +2,7 @@
 title: Rust quality and readability
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-11-26
+updated_at: 2026-12-01
 tags: [rust, quality]
 ---
 
@@ -12,7 +12,7 @@ The owner approved this Rust standard in [#115](https://github.com/H1V35/hivex/i
 
 ## Maintained baseline
 
-Use stable Rust, rustfmt and Clippy. `rustfmt.toml` selects two spaces, no hard tabs and a 100-column target. Rustfmt may retain long literals and macro input; the width is its formatting target, not a separate byte-length prohibition. Nightly formatting options are unnecessary.
+Use stable Rust, rustfmt and Clippy. HiveX follows the Rust release the owner uses as he updates it, and `Cargo.toml` declares no minimum Rust version: the repository is public, but only he uses it (owner, 2026-12-01, [#276](https://github.com/H1V35/hivex/issues/276)). `rust-toolchain.toml` pins that exact stable release, not the `stable` channel, so local builds, CI on every platform and the release executables use one compiler, whose standard library also supplies the lowercase mappings of heading IDs. When the owner updates his Rust, one pull request changes that `channel` and passes `quality` on the three platforms. `rustfmt.toml` selects two spaces, no hard tabs and a 100-column target. Rustfmt may retain long literals and macro input; the width is its formatting target, not a separate byte-length prohibition. Nightly formatting options are unnecessary.
 
 `Cargo.toml` enables Clippy `all` and `pedantic` with lower group priority, so individual decisions remain explicit. CI denies warnings. All pedantic rules retain their defaults, including the 100-line function guideline; there are no lint suppressions or pedantic exclusions introduced for this adoption. The individual restriction lints `dbg_macro`, `todo` and `unimplemented` prevent leftover diagnostics and unfinished code. `redundant_else` is explicitly named to document the early-return preference (it already belongs to pedantic). Do not enable the entire `restriction` or `nursery` group.
 
