@@ -228,13 +228,52 @@ fn another_sources_unresolved_declarations_warn_once_and_are_check_findings() {
   let check = p.raw(&["check", "--source", "broken.md"]);
   assert_eq!(check.status.code(), Some(1));
   let check: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+  // Each failed link once, as a located finding.
   let located: Vec<_> = check["findings"]
     .as_array()
     .unwrap()
     .iter()
-    .filter_map(|finding| finding["line"].as_u64())
+    .map(|finding| &finding["line"])
     .collect();
   assert_eq!(located, [4, 5, 6]);
+}
+
+#[test]
+fn check_locates_each_unresolved_declaration_once_up_to_the_declaration_limit() {
+  let p = Project::new();
+  let mut broken = String::from("# Broken\n\n## Relationships\n");
+  for index in 0..2048 {
+    writeln!(broken, "- Depends on [Moved](moved-{index}.md): moved away").unwrap();
+  }
+  p.write("broken.md", broken);
+  let mut lines = Vec::new();
+  let mut cursor: Option<String> = None;
+  loop {
+    let mut args = vec![
+      "check",
+      "--source",
+      "broken.md",
+      "--limit",
+      "2048",
+      "--max-bytes",
+      "65536",
+    ];
+    if let Some(cursor) = &cursor {
+      args.extend(["--cursor", cursor.as_str()]);
+    }
+    let page = p.raw(&args);
+    assert_eq!(page.status.code(), Some(1));
+    let page: serde_json::Value = serde_json::from_slice(&page.stdout).unwrap();
+    assert_eq!(page["totalFindings"], 2048);
+    for finding in page["findings"].as_array().unwrap() {
+      lines.push(finding["line"].as_u64().unwrap());
+    }
+    let Some(next) = page["continuation"].as_str() else {
+      break;
+    };
+    cursor = Some(next.to_owned());
+  }
+  assert_eq!(lines, (4..4 + 2048).collect::<Vec<u64>>());
 }
 
 #[test]
@@ -288,6 +327,15 @@ fn malformed_or_duplicate_declarations_are_errors_whether_or_not_their_target_re
         (&json!("broken.md"), &json!(line))
       );
     }
+    // check reports that error once, beside the findings of the links that do not resolve.
+    let message = &p.error(&["relations", "broken.md"])["error"]["message"];
+    let check = p.raw(&["check", "--source", "broken.md"]);
+    let check: serde_json::Value = serde_json::from_slice(&check.stdout).unwrap();
+    let findings = check["findings"].as_array().unwrap();
+    let same = findings
+      .iter()
+      .filter(|finding| &finding["message"] == message);
+    assert_eq!(same.count(), 1, "{entries}");
   }
 }
 
