@@ -311,7 +311,7 @@ fn many_unresolved_declarations_still_fit_the_response() {
       json!({"path": path, "message": format!("Unresolved relations: 1, the first on line 4 (Relation target is not a selected Markdown source); check --source {path} locates each")})
     })
     .collect();
-  expected.push(json!({"path": ".", "message": "Unresolved relations: 590 in 590 more sources; check locates each"}));
+  expected.push(json!({"path": ".", "message": "Unresolved relations: 590 in 590 more sources; check locates each, with --historical in archived sources"}));
   let expected = json!(expected);
   let relations = p.ok(&["relations", "other.md"]);
   assert_eq!(relations["relations"][0]["to"]["document"], "target.md");
@@ -323,6 +323,42 @@ fn many_unresolved_declarations_still_fit_the_response() {
     json!(["depends-on"])
   );
   assert_eq!(located["warnings"], expected);
+
+  // With long paths, the detailed warnings stay within 4096 bytes; an archived source that a
+  // locating search scans is counted in the summary, which points to check --historical.
+  let p = Project::new();
+  p.json("hivex.json", &json!({"archive": ["history/*.md"]}));
+  p.write("target.md", "# Target\n");
+  p.write(
+    "other.md",
+    "# Other\nRetention needle.\n\n## Relationships\n- Depends on [Target](target.md): resolves\n",
+  );
+  let deep = format!("deep-{}", "nested-directory-name-".repeat(7));
+  for index in 0..12 {
+    p.write(
+      &format!("{deep}/broken-{index:02}.md"),
+      "# Broken\n\n## Relationships\n- Depends on [Moved](moved.md): moved away\n",
+    );
+  }
+  p.write(
+    "history/old.md",
+    "# Old\nRetention needle.\n\n## Relationships\n- Depends on [Moved](../moved.md): moved away\n",
+  );
+  for (args, sources) in [
+    (&["relations", "other.md"][..], 12),
+    (&["search", "needle", "--locate", "--historical"], 13),
+  ] {
+    let warnings = p.ok(args)["warnings"].as_array().unwrap().clone();
+    let (summary, detailed) = warnings.split_last().unwrap();
+    assert!(detailed.len() < 10, "{args:?}");
+    assert!(json!(detailed).to_string().len() <= 4096, "{args:?}");
+    let left = sources - detailed.len();
+    assert_eq!(
+      summary,
+      &json!({"path": ".", "message": format!("Unresolved relations: {left} in {left} more sources; check locates each, with --historical in archived sources")}),
+      "{args:?}"
+    );
+  }
 }
 
 #[test]

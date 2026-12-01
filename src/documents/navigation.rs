@@ -150,9 +150,11 @@ fn selected<'a>(
   })
 }
 
-/// The sources whose unresolved declarations each have a warning; one more counts the rest, so
-/// the warnings fit the default `--max-bytes` however many documents a move breaks.
+/// The first sources whose unresolved declarations each have a warning, while those warnings
+/// serialize within [`WARNED_BYTES`]; one more counts the rest, so the warnings fit the default
+/// `--max-bytes` however many documents a move breaks and however long their paths are.
 const WARNED_SOURCES: usize = 10;
+const WARNED_BYTES: usize = 4_096;
 
 struct SourceIndex {
   line_count: usize,
@@ -165,7 +167,7 @@ pub(super) struct Resolver<'a> {
   anchor_count: usize,
   /// The declarations of other sources left unresolved.
   warnings: Vec<Warning>,
-  /// The unresolved declarations, and their sources, past [`WARNED_SOURCES`].
+  /// The unresolved declarations, and their sources, past [`WARNED_SOURCES`] or [`WARNED_BYTES`].
   omitted: (usize, usize),
 }
 
@@ -366,7 +368,7 @@ impl<'a> Resolver<'a> {
 
   /// The first of the `unresolved` declarations of `source`, after all of them were validated, as
   /// the error when `strict`; otherwise one warning that counts them, or a count towards the
-  /// summary past [`WARNED_SOURCES`].
+  /// summary past [`WARNED_SOURCES`] or [`WARNED_BYTES`].
   fn unresolved(
     &mut self,
     source: &Document,
@@ -381,29 +383,33 @@ impl<'a> Resolver<'a> {
     if strict {
       return Err(first);
     }
-    if self.warnings.len() == WARNED_SOURCES {
-      self.omitted = (self.omitted.0 + count, self.omitted.1 + 1);
-      return Ok(());
-    }
-    self.warnings.push(Warning {
+    let warning = Warning {
       path: source.id.clone(),
       message: format!(
         "Unresolved relations: {count}, the first on line {line} ({}); check --source {} locates each",
         first.message, source.id
       ),
-    });
+    };
+    let bytes: usize = (self.warnings.iter().chain([&warning]))
+      .map(|warning| json!(warning).to_string().len())
+      .sum();
+    if self.omitted.1 > 0 || self.warnings.len() == WARNED_SOURCES || bytes > WARNED_BYTES {
+      self.omitted = (self.omitted.0 + count, self.omitted.1 + 1);
+      return Ok(());
+    }
+    self.warnings.push(warning);
     Ok(())
   }
 
   /// The warnings for the declarations left unresolved, with the summary of those past
-  /// [`WARNED_SOURCES`].
+  /// [`WARNED_SOURCES`] or [`WARNED_BYTES`]; archived sources need `check --historical`.
   fn into_warnings(mut self) -> Vec<Warning> {
     let (declarations, sources) = self.omitted;
     if sources > 0 {
       self.warnings.push(Warning {
         path: ".".to_owned(),
         message: format!(
-          "Unresolved relations: {declarations} in {sources} more sources; check locates each"
+          "Unresolved relations: {declarations} in {sources} more sources; check locates each, with --historical in archived sources"
         ),
       });
     }
