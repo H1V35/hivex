@@ -80,8 +80,13 @@ struct MarkdownScan {
   body_offset: usize,
   blockquote_depth: usize,
   list_depth: usize,
+  image_depth: usize,
   heading: Option<Heading>,
   headings: Vec<Heading>,
+  /// The ID text of the heading being read, which may be quoted or in a list.
+  id_text: Option<String>,
+  /// Every heading in document order: its ID text and whether it is one of `headings`.
+  id_texts: Vec<(String, bool)>,
   explicit_anchors: Vec<ExplicitAnchor>,
   ignored_html_until: Option<&'static str>,
   anchor_limit: bool,
@@ -89,11 +94,45 @@ struct MarkdownScan {
 
 impl MarkdownScan {
   fn anchor_slot(&mut self) -> bool {
-    if self.headings.len() + self.explicit_anchors.len() < MAX_ANCHORS {
+    if self.id_texts.len() + self.explicit_anchors.len() < MAX_ANCHORS {
       return true;
     }
     self.anchor_limit = true;
     false
+  }
+
+  /// Every heading has ID text; only a root heading is a target.
+  fn start_heading(&mut self, level: HeadingLevel, range: Range<usize>) {
+    self.id_text = Some(String::new());
+    if self.blockquote_depth == 0 && self.list_depth == 0 {
+      self.heading = Some(Heading {
+        end: self.body_offset + range.end,
+        level: heading_level(level),
+        start: self.body_offset + range.start,
+        text: String::new(),
+      });
+    }
+  }
+
+  fn end_heading(&mut self) {
+    let id_text = self.id_text.take().unwrap_or_default();
+    let heading = self.heading.take();
+    if self.anchor_slot() {
+      self.id_texts.push((id_text, heading.is_some()));
+      self.headings.extend(heading);
+    }
+  }
+
+  fn push_heading_text(&mut self, text: &str) {
+    if let Some(heading) = &mut self.heading {
+      heading.text.push_str(text);
+    }
+    // GitHub's ID leaves out an image's description.
+    if self.image_depth == 0
+      && let Some(id_text) = &mut self.id_text
+    {
+      id_text.push_str(text);
+    }
   }
 
   fn accept(&mut self, event: Event<'_>, range: Range<usize>) {
@@ -104,30 +143,14 @@ impl MarkdownScan {
       }
       Event::Start(Tag::List(_)) => self.list_depth += 1,
       Event::End(TagEnd::List(_)) => self.list_depth = self.list_depth.saturating_sub(1),
-      Event::Start(Tag::Heading { level, .. })
-        if self.blockquote_depth == 0 && self.list_depth == 0 =>
-      {
-        self.heading = Some(Heading {
-          end: self.body_offset + range.end,
-          level: heading_level(level),
-          start: self.body_offset + range.start,
-          text: String::new(),
-        });
-      }
-      Event::End(TagEnd::Heading(_)) => {
-        if let Some(heading) = self.heading.take().filter(|_| self.anchor_slot()) {
-          self.headings.push(heading);
-        }
-      }
-      Event::Text(text) | Event::Code(text) => {
-        if let Some(heading) = &mut self.heading {
-          heading.text.push_str(&text);
-        }
-      }
+      Event::Start(Tag::Image { .. }) => self.image_depth += 1,
+      Event::End(TagEnd::Image) => self.image_depth = self.image_depth.saturating_sub(1),
+      Event::Start(Tag::Heading { level, .. }) => self.start_heading(level, range),
+      Event::End(TagEnd::Heading(_)) => self.end_heading(),
+      Event::Text(text) | Event::Code(text) => self.push_heading_text(&text),
       Event::SoftBreak | Event::HardBreak => {
         if let Some(heading) = &mut self.heading {
-          // A line break is not a space in GitHub's heading ID, which drops it.
-          heading.text.push('\n');
+          heading.text.push(' ');
         }
       }
       Event::Html(html) | Event::InlineHtml(html) if self.blockquote_depth == 0 => {
@@ -371,7 +394,7 @@ pub(super) fn enclosing(text: &str, line: usize) -> Result<(Vec<String>, (usize,
   );
   let headings = path
     .into_iter()
-    .map(|index| scan.headings[index].text.trim().replace('\n', " "))
+    .map(|index| scan.headings[index].text.trim().to_owned())
     .collect();
   Ok((headings, lines))
 }
@@ -588,12 +611,44 @@ pub fn parse(text: &str) -> Result<Vec<DraftRelation>> {
 /// GitHub's heading ID: lowercase each character, keep only Unicode word characters,
 /// hyphens and spaces, then turn each space into a hyphen.
 fn github_slug(text: &str) -> String {
-  static REMOVED: OnceLock<Regex> = OnceLock::new();
-  let removed =
-    REMOVED.get_or_init(|| Regex::new(r"[^\w\- ]").expect("valid heading ID expression"));
+  static WORD: OnceLock<Regex> = OnceLock::new();
+  let word = WORD.get_or_init(|| Regex::new(r"\w").expect("valid word expression"));
   // Per character, as GitHub does: a final `Σ` becomes `σ`, not `ς`.
-  let lowercase: String = text.chars().flat_map(char::to_lowercase).collect();
-  removed.replace_all(&lowercase, "").replace(' ', "-")
+  text
+    .chars()
+    .flat_map(char::to_lowercase)
+    .filter_map(|character| match character {
+      ' ' => Some('-'),
+      // The standard library knows letters newer than the `regex` Unicode tables.
+      _ if character == '-'
+        || character.is_alphabetic()
+        || word.is_match(character.encode_utf8(&mut [0; 4])) =>
+      {
+        Some(character)
+      }
+      _ => None,
+    })
+    .collect()
+}
+
+/// GitHub's ID for each of `scan.headings`, empty when it has none. Every heading with
+/// text takes its ID in document order, quoted and list headings included, and an empty
+/// ID still counts, so the next one is `-1`.
+fn heading_ids(scan: &MarkdownScan) -> Vec<String> {
+  let mut counts = HashMap::new();
+  let mut used = HashSet::new();
+  scan
+    .id_texts
+    .iter()
+    .filter_map(|(text, target)| {
+      let id = if text.is_empty() {
+        String::new()
+      } else {
+        unique_heading_slug(&github_slug(text), &mut counts, &mut used)
+      };
+      target.then_some(id)
+    })
+    .collect()
 }
 
 fn unique_heading_slug(
@@ -668,12 +723,8 @@ pub fn anchors(text: &str) -> Result<Vec<Anchor>> {
     return Ok(Vec::new());
   }
   let (starts, line_count) = line_positions(text, &scan);
-  let mut counts = HashMap::new();
-  let mut used = HashSet::new();
   let mut anchors = Vec::new();
-  for (index, heading) in scan.headings.iter().enumerate() {
-    // GitHub counts an empty ID too, so the next heading without one gets `-1`.
-    let id = unique_heading_slug(&github_slug(&heading.text), &mut counts, &mut used);
+  for ((index, heading), id) in scan.headings.iter().enumerate().zip(heading_ids(&scan)) {
     if !id.is_empty() {
       anchors.push(Anchor {
         id,
@@ -784,7 +835,7 @@ mod tests {
   /// Expected IDs are the ones GitHub rendered for this document on 2026-12-01.
   #[test]
   fn heading_ids_match_github_for_unicode_punctuation_and_symbols() {
-    let source = "# Decision — never in a hook\n## A → B «quoted»\n## 🎉 Emoji party\n## Canción de Ñandú ÁÉÍ\n## UPPER Case\n## two  spaces\n## snake_case_name\n## ΟΔΟΣ ΣΑΣ\n## family 👨\u{200d}👩\u{200d}👧 zwj\n## tab\there and nbsp\u{a0}here\nSetext first\nsecond line\n---\n## Repeat\n## Repeat\n## Repeat-1\n## Repeat\n## 🎉\n## 🎉\n";
+    let source = "# Decision — never in a hook\n## A → B «quoted»\n## 🎉 Emoji party\n## Canción de Ñandú ÁÉÍ\n## UPPER Case\n## two  spaces\n## snake_case_name\n## ΟΔΟΣ ΣΑΣ\n## family 👨\u{200d}👩\u{200d}👧 zwj\n## tab\there and nbsp\u{a0}here\nSetext first\nsecond line\n---\n## Tai Yo \u{1e6c0}\n## Gear ⚙\u{fe0f} — Reference\n## ![alt](example.png) Title — Reference\n## Before&#10;After\n## Repeat\n## Repeat\n## Repeat-1\n## Repeat\n## 🎉\n## 🎉\n";
     let values = anchors(source).expect("unique heading IDs");
     assert_eq!(
       values
@@ -803,12 +854,30 @@ mod tests {
         "family-\u{200d}\u{200d}-zwj",
         "tabhere-and-nbsphere",
         "setext-firstsecond-line",
+        "tai-yo-\u{1e6c0}",
+        "gear-\u{fe0f}--reference",
+        "-title--reference",
+        "beforeafter",
         "repeat",
         "repeat-1",
         "repeat-1-1",
         "repeat-2",
         "-1",
       ]
+    );
+  }
+
+  /// GitHub rendered this document on 2026-12-01 with `a--b-2` on line 5 and `-1` on line 11.
+  #[test]
+  fn quoted_and_list_headings_take_ids_and_headings_without_text_do_not() {
+    let source = "> ## A — B\n\n- ## A — B\n\n## A — B\n\n##\n\n## 🎉\n\n## -1\n";
+    let values = anchors(source).expect("unique heading IDs");
+    assert_eq!(
+      values
+        .iter()
+        .map(|value| (value.id.as_str(), value.line_start))
+        .collect::<Vec<_>>(),
+      vec![("a--b-2", 5), ("-1", 11)]
     );
   }
 
