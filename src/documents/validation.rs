@@ -1,6 +1,7 @@
 use super::markdown::{is_markdown_path, markdown_references};
 use super::metadata;
 use super::navigation::{Direction, Resolver};
+use super::relations::{ambiguous_anchor, anchors, duplicates};
 use super::{Document, Project, has_uri_scheme, percent_decode};
 use crate::error::{HiveXError, Result};
 use serde_json::{Value, json};
@@ -55,15 +56,22 @@ pub fn validate_sources(
     // A default check validates archived wrapper metadata but not frozen bodies.
     if !source.historical || historical || explicit {
       result.checked_references += 1;
-      if let Err(error) = resolver.relations(&source.id, Direction::Outgoing) {
-        result
-          .findings
-          .push(json!({"document":source.id,"version":source.hash,
-          "code":error.code,"message":error.message,"details":error.details}));
-      }
+      let declarations = resolver.relations(&source.id, Direction::Outgoing).err();
+      let position = result.findings.len();
+      duplicate_anchors(source, &mut result.findings);
+      let links = result.findings.len();
       references += check_references(&mut resolver, source, &mut result.findings)?;
       if references > MAX_REFERENCES {
         return Err(reference_limit());
+      }
+      // A formal link that fails is already a finding on its line, reported once (#279).
+      if let Some(error) = declarations.filter(|error| !reported(&result.findings[links..], error))
+      {
+        result.findings.insert(
+          position,
+          json!({"document":source.id,"version":source.hash,
+          "code":error.code,"message":error.message,"details":error.details}),
+        );
       }
     }
     if result.findings.len() > MAX_FINDINGS {
@@ -85,6 +93,27 @@ fn finding_limit() -> HiveXError {
     "CHECK_LIMIT",
     "Validation exceeds 2048 findings; narrow source selection",
   )
+}
+
+/// Whether one of the link `findings` is the same failure as a declaration's `error`.
+fn reported(findings: &[Value], error: &HiveXError) -> bool {
+  let line = error.details.as_ref().map(|details| &details["line"]);
+  findings
+    .iter()
+    .any(|finding| Some(&finding["line"]) == line && finding["message"] == error.message)
+}
+
+/// Append a finding, in the document and on its line, for each anchor ID it repeats (#279).
+fn duplicate_anchors(source: &Document, findings: &mut Vec<Value>) {
+  // A document whose anchors cannot be scanned already has the relations check's ANCHOR_LIMIT.
+  let records = anchors(&source.text).unwrap_or_default();
+  for (first_line, anchor) in duplicates(&records) {
+    let error = ambiguous_anchor(&anchor.id, first_line, anchor.line_start);
+    findings.push(
+      json!({"document":source.id,"version":source.hash,"line":anchor.line_start,
+      "code":error.code,"message":error.message,"details":error.details}),
+    );
+  }
 }
 
 /// Whether a Markdown link destination refers to a local Markdown source or anchor.

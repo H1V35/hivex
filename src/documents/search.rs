@@ -1,4 +1,4 @@
-use super::navigation::{AuthoredRelation, declarations};
+use super::navigation::{AuthoredRelation, Unresolved, declarations};
 use super::relations::{RelationKind, Section, enclosing, sections};
 use super::{Document, Project, line_content, raw_line_ranges};
 use crate::error::{HiveXError, Result};
@@ -251,18 +251,23 @@ fn exact(document: &Document, bytes: Range<usize>) -> &str {
 }
 
 /// Locate `matches` without copying their text: coordinates, headings, an excerpt and the
-/// kinds of authored relationship around each, resolved over the coverage `relations` uses.
-pub fn locate(project: &Project, query: &str, matches: Vec<Match>) -> Result<Vec<Location>> {
+/// kinds of authored relationship around each, resolved over the coverage `relations` uses, and
+/// the declarations left unresolved.
+pub fn locate(
+  project: &Project,
+  query: &str,
+  matches: Vec<Match>,
+) -> Result<(Vec<Location>, Vec<Unresolved>)> {
   if matches.is_empty() {
-    return Ok(Vec::new());
+    return Ok((Vec::new(), Vec::new()));
   }
   let documents: Vec<&str> = matches
     .iter()
     .map(|found| found.document.as_str())
     .collect();
-  let declarations = declarations(project, &documents)?;
+  let (declarations, warnings) = declarations(project, &documents)?;
   let terms = folded_terms(query);
-  matches
+  let locations = matches
     .into_iter()
     .map(|found| {
       let document = project
@@ -290,7 +295,8 @@ pub fn locate(project: &Project, query: &str, matches: Vec<Match>) -> Result<Vec
         },
       })
     })
-    .collect()
+    .collect::<Result<_>>()?;
+  Ok((locations, warnings))
 }
 
 /// Letter/number terms folded as the unicode61 tokenizer folds diacritics, near enough to find

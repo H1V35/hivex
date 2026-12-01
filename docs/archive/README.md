@@ -21,6 +21,8 @@ The original records at Git revision `1e3768f65f901522a63e00bde51069020049e123` 
 
 The [0.17.1 heading ID exception](references/markdown-heading-ids-0.17.1.md) preserves, from the Markdown reference at `c592ef88f3c9bb413b2dafd9a118608b3ae979d7`, the qualification for builds with the former minimum Rust version; the owner's exact toolchain in the [Rust quality standard](../guidelines/rust-quality.md#maintained-baseline) replaces it.
 
+The [0.17.1 unresolved relations](references/unresolved-relations-0.17.1.md) preserve, from the Markdown reference and the guide at `7e96f2166b01e20f32893fda45e9a7b35ed1771e`, the rules under which a repeated anchor ID or an unresolved declaration of any source failed the whole query; the [Markdown reference](../../skills/hivex/references/markdown.md#make-relationships-explicit) and the [guide](../guide.md#navigate-authored-relationships) replace them.
+
 ## Retired runtime and measurements
 
 The 0.7.8 [command reference](runtime/graph-cli-0.7.8.md), [guide](runtime/guide-0.7.8.md), [history contract](runtime/history-contract-0.7.8.md) and [domain contract](runtime/domain-contract-0.7.8.md) preserve the implemented contract at `180ea2750e0da9253494b02e7bbbb25938720758`. They are historical investigation material, not current instructions or permission to replay work.

@@ -5,7 +5,6 @@ mod page;
 mod relations;
 mod search;
 
-use crate::documents::Project;
 use crate::error::{HiveXError, Result};
 use arguments::{Arguments, invalid};
 use serde_json::Value;
@@ -106,16 +105,12 @@ fn hook(args: &[String]) -> Result<Value> {
   Ok(crate::hook::handle(&input))
 }
 
-fn status(project: &Project) -> &'static str {
-  if project.is_partial() {
-    "partial"
-  } else {
-    "ready"
-  }
+fn status(partial: bool) -> &'static str {
+  if partial { "partial" } else { "ready" }
 }
 
-fn coverage(project: &Project) -> &'static str {
-  if project.is_partial() {
+fn coverage(partial: bool) -> &'static str {
+  if partial {
     "partial"
   } else {
     "selected-sources"

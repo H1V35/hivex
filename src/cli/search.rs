@@ -55,21 +55,28 @@ pub fn command(args: &[String]) -> Result<Value> {
   };
   let result = search_sources(&project, &scope, start, limit)?;
   page::check_offset(start, result.total)?;
-  let records: Vec<Value> = if locating {
-    let locations = locate(&project, query, result.matches)?;
-    locations.iter().map(|location| json!(location)).collect()
+  let (records, unresolved): (Vec<Value>, _) = if locating {
+    let (locations, unresolved) = locate(&project, query, result.matches)?;
+    let records = locations.iter().map(|location| json!(location));
+    (records.collect(), unresolved)
   } else {
-    result.matches.iter().map(|found| json!(found)).collect()
+    let records = result.matches.iter().map(|found| json!(found));
+    (records.collect(), Vec::new())
   };
+  let partial = project.is_partial() || !unresolved.is_empty();
   let scope = if locating {
     "lexical source locations without their text; a location orients, so read its section before applying it"
   } else {
     "lexical source passages; a match does not establish semantic applicability or exhaust relevant context"
   };
-  page::fill(
-    records,
+  let budget = page::Budget {
     max_bytes,
-    |matches| {
+    unresolved: &unresolved,
+  };
+  page::fill_reporting(
+    records,
+    &budget,
+    |matches, unresolved| {
       json!({
         "command": "search",
         "modelCalls": 0,
@@ -79,12 +86,12 @@ pub fn command(args: &[String]) -> Result<Value> {
         "sources": sources,
         "historical": historical,
         "locate": locating,
-        "status": status(&project),
-        "coverage": coverage(&project),
+        "status": status(partial),
+        "coverage": coverage(partial),
         "scope": scope,
         "matches": matches,
         "totalMatches": result.total,
-        "warnings": project.warnings,
+        "warnings": ([&project.warnings[..], unresolved].concat()),
         "continuation": cursor.next(start + matches.len(), result.total),
       })
     },
