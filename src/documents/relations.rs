@@ -134,9 +134,16 @@ impl MarkdownScan {
     self.headings.extend(heading);
   }
 
-  fn start_image(&mut self) {
-    self.image_depth += 1;
-    if let Some(id) = &mut self.heading_id {
+  /// Any rendered inline element is content, an image, `<br>` or an empty link too; an
+  /// HTML comment is not.
+  fn mark_heading_content(&mut self, event: &Event<'_>) {
+    let rendered = match event {
+      Event::End(TagEnd::Heading(_)) => false,
+      // `scan_markdown` passes inline HTML as `Html`.
+      Event::Html(html) => !html.trim_start().starts_with("<!--"),
+      _ => true,
+    };
+    if rendered && let Some(id) = &mut self.heading_id {
       id.content = true;
     }
   }
@@ -145,16 +152,16 @@ impl MarkdownScan {
     if let Some(heading) = &mut self.heading {
       heading.text.push_str(text);
     }
-    if let Some(id) = &mut self.heading_id {
-      id.content = true;
-      // GitHub's ID leaves out an image's description.
-      if self.image_depth == 0 {
-        id.text.push_str(text);
-      }
+    // GitHub's ID leaves out an image's description.
+    if self.image_depth == 0
+      && let Some(id) = &mut self.heading_id
+    {
+      id.text.push_str(text);
     }
   }
 
   fn accept(&mut self, event: Event<'_>, range: Range<usize>) {
+    self.mark_heading_content(&event);
     match event {
       Event::Start(Tag::BlockQuote(_)) => self.blockquote_depth += 1,
       Event::End(TagEnd::BlockQuote(_)) => {
@@ -162,7 +169,7 @@ impl MarkdownScan {
       }
       Event::Start(Tag::List(_)) => self.list_depth += 1,
       Event::End(TagEnd::List(_)) => self.list_depth = self.list_depth.saturating_sub(1),
-      Event::Start(Tag::Image { .. }) => self.start_image(),
+      Event::Start(Tag::Image { .. }) => self.image_depth += 1,
       Event::End(TagEnd::Image) => self.image_depth = self.image_depth.saturating_sub(1),
       Event::Start(Tag::Heading { level, .. }) => self.start_heading(level, range),
       Event::End(TagEnd::Heading(_)) => self.end_heading(),
@@ -658,7 +665,7 @@ fn is_word(character: char) -> bool {
 /// GitHub's ID for each of `scan.headings`, empty when it has none. GitHub generates the
 /// IDs in document order for every heading with content, quoted and list headings
 /// included, then gives each heading, one without content too, the next ID generated for
-/// its slug: after `##`, a `## 🎉` heading gets `-1`.
+/// its slug while one remains: `##`, `## 🎉` and `## 😀` get an empty ID, `-1` and none.
 fn heading_ids(scan: &MarkdownScan) -> Vec<String> {
   let slugs: Vec<String> = scan
     .heading_ids
@@ -932,17 +939,24 @@ mod tests {
     );
   }
 
-  /// GitHub rendered these documents on 2026-12-01 with `-1` on line 3 of each.
+  /// GitHub rendered these documents on 2026-12-01 with these IDs and lines.
   #[test]
   fn headings_with_an_empty_id_get_github_suffixes_in_order() {
-    for source in ["##\n\n## 🎉\n\n## 😀\n", "## ![alt](x.png)\n\n## 🎉\n"] {
+    let cases = [
+      ("##\n\n## 🎉\n\n## 😀\n", vec![("-1", 3)]),
+      ("## <!-- c -->\n\n## 🎉\n\n## 😀\n", vec![("-1", 3)]),
+      ("## ![alt](x.png)\n\n## 🎉\n", vec![("-1", 3)]),
+      ("## <br>\n\n## 🎉\n\n## 😀\n", vec![("-1", 3), ("-2", 5)]),
+      ("## [](x)\n\n## 🎉\n\n## 😀\n", vec![("-1", 3), ("-2", 5)]),
+    ];
+    for (source, expected) in cases {
       let values = anchors(source).expect("unique heading IDs");
       assert_eq!(
         values
           .iter()
           .map(|value| (value.id.as_str(), value.line_start))
           .collect::<Vec<_>>(),
-        vec![("-1", 3)],
+        expected,
         "{source}"
       );
     }
