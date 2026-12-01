@@ -274,8 +274,7 @@ fn read_config(path: &Path) -> Result<Option<String>> {
 pub fn relative_path(root: &Path, path: &Path) -> String {
   path
     .strip_prefix(root)
-    .map(|relative| relative.to_string_lossy().replace('\\', "/"))
-    .unwrap_or_default()
+    .map_or_default(|relative| relative.to_string_lossy().replace('\\', "/"))
 }
 
 /// Walk `root` in collation order, returning selected Markdown sorted by path:
