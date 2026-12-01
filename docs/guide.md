@@ -20,7 +20,7 @@ shasum -a 256 -c hivex-v0.17.2-aarch64-apple-darwin.tar.gz.sha256
 tar -xzf hivex-v0.17.2-aarch64-apple-darwin.tar.gz
 ```
 
-The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with Cargo. Cargo compiles with the toolchain rustup selects where the command runs, not with the tag's `rust-toolchain.toml`, and HiveX declares no minimum Rust version, so name the release that file pins with `+<release>`, as below for this tag; rustup installs it if it is missing. `--force` replaces an installed version:
+The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with Cargo. Cargo compiles with the toolchain rustup selects where the command runs, not with the tag's `rust-toolchain.toml`, and HiveX declares no minimum Rust version, so name the release that file pins with `+<release>`, as below for this tag; rustup installs it if it is missing, unless its automatic installation is disabled, in which case run `rustup toolchain install <release>` first. `--force` replaces an installed version:
 
 ```sh
 cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.17.2 --locked hivex --bin hivex --force
