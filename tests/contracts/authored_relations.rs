@@ -104,7 +104,11 @@ fn malformed_declarations_and_ambiguous_anchors_are_diagnostics() {
     "a.md",
     "## Relationships\n- Depends on [B](b.md#policy): reason\n",
   );
+  // A marker after the last heading takes its section, so it repeats that heading's ID.
   p.write("b.md", "# B\n## Policy\n<a id=\"policy\"></a>\n");
+  let to = &p.ok(&["relations", "a.md", "--direction", "outgoing"])["relations"][0]["to"];
+  assert_eq!((&to["lineStart"], &to["lineEnd"]), (&json!(2), &json!(3)));
+  p.write("b.md", "# B\n## Policy\n<a id=\"policy\"></a>\n## Other\n");
   assert_eq!(
     p.error(&["relations", "a.md", "--direction", "outgoing"])["error"]["code"],
     "AMBIGUOUS_ANCHOR"
