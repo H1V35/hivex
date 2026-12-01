@@ -307,7 +307,8 @@ impl<'a> Resolver<'a> {
 
   /// Every declaration of `sources`, resolved; a malformed or duplicate one is an error. A target
   /// that resolves to no section is an error in a declaration of `strict`; another source's
-  /// declaration is left out with a warning, so the query continues with partial coverage (#279).
+  /// declaration is left out, and one warning per source counts them, so the query continues
+  /// with partial coverage (#279).
   fn declarations<'d>(
     &mut self,
     sources: impl Iterator<Item = &'d Document>,
@@ -318,6 +319,7 @@ impl<'a> Resolver<'a> {
     for source in sources {
       let declarations = parse(&source.text).map_err(|error| located(error, source))?;
       let mut seen = HashSet::new();
+      let mut unresolved = Vec::new();
       for relation in declarations {
         count += 1;
         if count > MAX_RELATIONS {
@@ -345,18 +347,21 @@ impl<'a> Resolver<'a> {
             "Duplicate authored relationship declaration",
           ));
         }
-        let raw = relation.target.clone();
         match self.resolve(source, relation, &target)? {
           Ok(resolved) => result.push(resolved),
           Err(error) if strict == Some(source.id.as_str()) => return Err(error),
-          Err(error) => self.warnings.push(Warning {
-            path: source.id.clone(),
-            message: format!(
-              "Relation on line {line} to {raw} is unresolved: {}",
-              error.message
-            ),
-          }),
+          Err(error) => unresolved.push((line, error.message)),
         }
+      }
+      if let Some((line, cause)) = unresolved.first() {
+        self.warnings.push(Warning {
+          path: source.id.clone(),
+          message: format!(
+            "Unresolved relations: {}, the first on line {line} ({cause}); check --source {} locates each",
+            unresolved.len(),
+            source.id
+          ),
+        });
       }
     }
     Ok(result)

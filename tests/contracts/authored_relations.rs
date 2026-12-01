@@ -167,7 +167,7 @@ fn a_repeated_anchor_id_affects_only_links_to_it_and_check_locates_it_in_its_doc
 }
 
 #[test]
-fn another_sources_unresolved_declaration_warns_queries_and_is_a_check_finding() {
+fn another_sources_unresolved_declarations_warn_once_and_are_check_findings() {
   let p = Project::new();
   p.write("rules.md", format!("{REPEATED_POLICY}Retention needle.\n"));
   p.write(
@@ -178,32 +178,25 @@ fn another_sources_unresolved_declaration_warns_queries_and_is_a_check_finding()
   let unresolved = |output: &serde_json::Value| {
     assert_eq!(output["status"], "partial");
     assert_eq!(output["coverage"], "partial");
-    output["warnings"]
-      .as_array()
-      .unwrap()
-      .iter()
-      .map(|warning| {
-        assert_eq!(warning["path"], "broken.md");
-        let message = warning["message"].as_str().unwrap();
-        message.split(' ').nth(3).unwrap().to_owned()
-      })
-      .collect::<Vec<_>>()
+    assert_eq!(
+      output["warnings"],
+      json!([{"path": "broken.md", "message": "Unresolved relations: 3, the first on line 4 (Document contains a duplicate anchor); check --source broken.md locates each"}])
+    );
   };
-  let lines = ["4", "5", "6"];
   let unrelated = p.ok(&["relations", "other.md"]);
   assert_eq!(unrelated["totalRelations"], 0);
-  assert_eq!(unresolved(&unrelated), lines);
+  unresolved(&unrelated);
   let incoming = p.ok(&["relations", "rules.md", "--direction", "incoming"]);
   assert_eq!(incoming["relations"][0]["from"]["lineStart"], 7);
   assert_eq!(incoming["totalRelations"], 1);
-  assert_eq!(unresolved(&incoming), lines);
+  unresolved(&incoming);
   let located = p.ok(&["search", "needle", "--locate"]);
   assert_eq!(located["matches"][0]["document"], "rules.md");
   assert_eq!(
     located["matches"][0]["relations"]["incoming"],
     json!(["depends-on"])
   );
-  assert_eq!(unresolved(&located), lines);
+  unresolved(&located);
   // The queried document's own declaration is still a located error.
   assert_eq!(
     p.error(&["relations", "broken.md"])["error"]["details"]["line"],
@@ -219,6 +212,22 @@ fn another_sources_unresolved_declaration_warns_queries_and_is_a_check_finding()
     .filter_map(|finding| finding["line"].as_u64())
     .collect();
   assert_eq!(located, [4, 5, 6]);
+}
+
+#[test]
+fn many_unresolved_declarations_still_fit_the_response() {
+  let p = Project::new();
+  let mut broken = String::from("# Broken\n\n## Relationships\n");
+  for index in 0..600 {
+    writeln!(broken, "- Depends on [Moved](moved-{index}.md): moved away").unwrap();
+  }
+  p.write("broken.md", broken);
+  p.write("other.md", "# Other\nRetention needle.\n");
+  let expected = json!([{"path": "broken.md", "message": "Unresolved relations: 600, the first on line 4 (Relation target is not a selected Markdown source); check --source broken.md locates each"}]);
+  assert_eq!(p.ok(&["relations", "other.md"])["warnings"], expected);
+  let located = p.ok(&["search", "needle", "--locate"]);
+  assert_eq!(located["matches"][0]["document"], "other.md");
+  assert_eq!(located["warnings"], expected);
 }
 
 #[test]
