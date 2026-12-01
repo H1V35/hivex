@@ -8,7 +8,7 @@ use crate::error::{HiveXError, Result};
 use serde::Serialize;
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Which declarations of the queried document `relations` returns.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -99,13 +99,15 @@ fn target_parts<'a>(
   Ok((path, anchor))
 }
 
-fn target_document<'a>(
-  project: &'a Project,
+/// The normalized path a target names, inside the project or not, and its decoded anchor. A
+/// malformed target is an error before [`selected`] decides whether the path resolves.
+fn declared_target(
+  project: &Project,
   source: &Document,
   raw: &str,
   line: usize,
-) -> Resolution<&'a Document> {
-  let (path, _) = target_parts(source, raw, line)?;
+) -> Result<(PathBuf, Option<String>)> {
+  let (path, anchor) = target_parts(source, raw, line)?;
   let decoded =
     percent_decode(path).ok_or_else(|| invalid(source, line, "Invalid target percent encoding"))?;
   if Path::new(&decoded).is_absolute() || decoded.contains('\\') {
@@ -115,28 +117,37 @@ fn target_document<'a>(
       "Relations require a relative Markdown target",
     ));
   }
+  let anchor = anchor
+    .map(|id| percent_decode(id).ok_or_else(|| invalid(source, line, "Invalid anchor encoding")))
+    .transpose()?;
   let source_path = project.root.join(&source.id);
   let absolute = if decoded.is_empty() {
     source_path
   } else {
     source_path.parent().expect("source has root").join(decoded)
   };
-  let normalized = normalize_path(&absolute);
-  let Ok(relative) = normalized.strip_prefix(&project.root) else {
-    return Ok(Err(invalid(
-      source,
-      line,
-      "Relation target escapes the project",
-    )));
-  };
+  Ok((normalize_path(&absolute), anchor))
+}
+
+/// The selected source at a normalized `path`; an error when it escapes the project or is not
+/// selected.
+fn selected<'a>(
+  project: &'a Project,
+  source: &Document,
+  path: &Path,
+  line: usize,
+) -> Result<&'a Document> {
+  let relative = path
+    .strip_prefix(&project.root)
+    .map_err(|_| invalid(source, line, "Relation target escapes the project"))?;
   let id = relative.to_string_lossy().replace('\\', "/");
-  Ok(project.document(&id).ok_or_else(|| {
+  project.document(&id).ok_or_else(|| {
     invalid(
       source,
       line,
       "Relation target is not a selected Markdown source",
     )
-  }))
+  })
 }
 
 struct SourceIndex {
@@ -161,6 +172,7 @@ impl<'a> Resolver<'a> {
       warnings: Vec::new(),
     }
   }
+  /// The range of `document` or of its decoded `anchor`.
   fn reference(&mut self, document: &Document, anchor: Option<&str>) -> Resolution<Reference> {
     let index = self
       .indexes
@@ -172,8 +184,6 @@ impl<'a> Resolver<'a> {
     let (identifier, line_start, line_end) = match anchor {
       None => (None, 1, index.line_count),
       Some(id) => {
-        let id =
-          percent_decode(id).ok_or_else(|| invalid(document, 1, "Invalid anchor encoding"))?;
         let count = &mut self.anchor_count;
         let records = index
           .anchors
@@ -190,12 +200,12 @@ impl<'a> Resolver<'a> {
           })
           .as_ref()
           .map_err(Clone::clone)?;
-        let found = match named(records, &id) {
+        let found = match named(records, id) {
           Ok(Some(found)) => found,
           Ok(None) => return Ok(Err(invalid(document, 1, "Relation anchor does not exist"))),
           Err(ambiguous) => return Ok(Err(ambiguous)),
         };
-        (Some(id), found.line_start, found.line_end)
+        (Some(id.to_owned()), found.line_start, found.line_end)
       }
     };
     Ok(Ok(Reference {
@@ -221,22 +231,28 @@ impl<'a> Resolver<'a> {
     let document = if path.is_empty() {
       source
     } else {
-      target_document(self.project, source, path, line).flatten()?
+      let (target, _) = declared_target(self.project, source, path, line)?;
+      selected(self.project, source, &target, line)?
     };
-    self.reference(document, fragment).flatten()
+    let anchor = fragment
+      .map(|id| percent_decode(id).ok_or_else(|| invalid(document, 1, "Invalid anchor encoding")))
+      .transpose()?;
+    self.reference(document, anchor.as_deref()).flatten()
   }
 
+  /// Resolve `relation`, whose target [`declared_target`] already validated as `path` and
+  /// `anchor`.
   fn resolve(
     &mut self,
     source: &Document,
     relation: DraftRelation,
+    (path, anchor): &(PathBuf, Option<String>),
   ) -> Resolution<AuthoredRelation> {
     let line = relation.line_start;
-    let target = match target_document(self.project, source, &relation.target, line)? {
+    let target = match selected(self.project, source, path, line) {
       Ok(target) => target,
       Err(missing) => return Ok(Err(missing)),
     };
-    let (_, anchor) = target_parts(source, &relation.target, line)?;
     let mut from = self.reference(source, None).flatten()?;
     from.line_start = line;
     from.line_end = relation.line_end;
@@ -247,7 +263,10 @@ impl<'a> Resolver<'a> {
       }));
       error
     };
-    let to = match self.reference(target, anchor).map_err(declared)? {
+    let to = match self
+      .reference(target, anchor.as_deref())
+      .map_err(declared)?
+    {
       Ok(to) => to,
       Err(unresolved) => return Ok(Err(declared(unresolved))),
     };
@@ -286,19 +305,19 @@ impl<'a> Resolver<'a> {
     Ok(result)
   }
 
-  /// Every declaration of `sources`, resolved; a duplicate is an error. A target that resolves
-  /// to no section is an error in a declaration of `strict`; another source's declaration is left
-  /// out with a warning, so the query continues with partial coverage (#279).
+  /// Every declaration of `sources`, resolved; a malformed or duplicate one is an error. A target
+  /// that resolves to no section is an error in a declaration of `strict`; another source's
+  /// declaration is left out with a warning, so the query continues with partial coverage (#279).
   fn declarations<'d>(
     &mut self,
     sources: impl Iterator<Item = &'d Document>,
     strict: Option<&str>,
   ) -> Result<Vec<AuthoredRelation>> {
     let mut result = Vec::new();
-    let mut seen = HashSet::new();
     let mut count = 0;
     for source in sources {
       let declarations = parse(&source.text).map_err(|error| located(error, source))?;
+      let mut seen = HashSet::new();
       for relation in declarations {
         count += 1;
         if count > MAX_RELATIONS {
@@ -312,36 +331,32 @@ impl<'a> Resolver<'a> {
             ),
           );
         }
-        let (line, target) = (relation.line_start, relation.target.clone());
-        let resolved = match self.resolve(source, relation)? {
-          Ok(resolved) => resolved,
-          Err(error) if strict == Some(source.id.as_str()) => return Err(error),
-          Err(error) => {
-            self.warnings.push(Warning {
-              path: source.id.clone(),
-              message: format!(
-                "Relation on line {line} to {target} is unresolved: {}",
-                error.message
-              ),
-            });
-            continue;
-          }
-        };
+        let line = relation.line_start;
+        let target = declared_target(self.project, source, &relation.target, line)?;
         let identity = (
-          resolved.literal,
-          resolved.from.document.clone(),
-          resolved.to.document.clone(),
-          resolved.to.anchor.clone(),
-          resolved.reason.clone(),
+          relation.kind.literal(),
+          target.clone(),
+          relation.reason.clone(),
         );
         if !seen.insert(identity) {
           return Err(invalid(
             source,
-            resolved.from.line_start,
+            line,
             "Duplicate authored relationship declaration",
           ));
         }
-        result.push(resolved);
+        let raw = relation.target.clone();
+        match self.resolve(source, relation, &target)? {
+          Ok(resolved) => result.push(resolved),
+          Err(error) if strict == Some(source.id.as_str()) => return Err(error),
+          Err(error) => self.warnings.push(Warning {
+            path: source.id.clone(),
+            message: format!(
+              "Relation on line {line} to {raw} is unresolved: {}",
+              error.message
+            ),
+          }),
+        }
       }
     }
     Ok(result)

@@ -222,6 +222,38 @@ fn another_sources_unresolved_declaration_warns_queries_and_is_a_check_finding()
 }
 
 #[test]
+fn another_sources_malformed_or_duplicate_declaration_to_a_missing_target_is_an_error() {
+  let p = Project::new();
+  p.write("other.md", "# Other\nRetention needle.\n");
+  for (entries, line) in [
+    (
+      "- Depends on [Missing](missing.md#%FF): invalid fragment\n",
+      4,
+    ),
+    (
+      "- Depends on [Missing](missing.md): twice\n- Depends on [Missing](./missing.md): twice\n",
+      5,
+    ),
+  ] {
+    p.write(
+      "broken.md",
+      format!("# Broken\n\n## Relationships\n{entries}"),
+    );
+    for query in [
+      &["relations", "other.md"][..],
+      &["search", "needle", "--locate"],
+    ] {
+      let error = &p.error(query)["error"];
+      assert_eq!(error["code"], "INVALID_RELATION", "{entries}");
+      assert_eq!(
+        (&error["details"]["document"], &error["details"]["line"]),
+        (&json!("broken.md"), &json!(line))
+      );
+    }
+  }
+}
+
+#[test]
 fn targets_do_not_escape_selection_and_history_is_explicit() {
   let p = connected();
   for target in [
