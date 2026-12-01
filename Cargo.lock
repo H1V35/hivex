@@ -340,6 +340,7 @@ dependencies = [
  "granit-parser",
  "icu_collator",
  "icu_locale_core",
+ "icu_properties",
  "num-traits",
  "proc-macro2",
  "pulldown-cmark",
