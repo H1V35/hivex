@@ -33,6 +33,17 @@ jobs:
       - run: cargo check --locked --all-targets
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo build --locked --release --bin hivex
+      # HiveX adopts itself as any project: init and update with its own executable leave nothing to commit.
+      # An empty PATH keeps them from installing the ponytail plugin on the runner.
+      - name: hivex update and init leave the repository unchanged
+        if: runner.os == 'Linux'
+        run: |
+          PATH= target/release/hivex update > /dev/null
+          PATH= target/release/hivex init > /dev/null
+          cmp docs/procedures/independent-review.schema.json \
+            skills/hivex/assets/project/docs/procedures/independent-review.schema.json
+          git status --porcelain --untracked-files=all
+          test -z "$(git status --porcelain --untracked-files=all)"
       # Contract deadlines assume an optimized executable, as users install it.
       - name: cargo test --locked (contracts against the release executable)
         run: |
