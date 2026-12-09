@@ -2,7 +2,7 @@
 title: Project foundation and adaptive workflow
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-11-28
+updated_at: 2026-12-09
 tags: [adr, workflow, adoption]
 ---
 
@@ -103,6 +103,18 @@ An agent may therefore leave the searching to read-only helpers, which change no
 Search results stay in an agent's context and are reread on every later turn, and most of a plain search is document text the agent may never apply. The owner approved a search that locates instead of copying and a conditional `read`, and rejected a record of what was already read inside HiveX, because HiveX keeps no state, as the summary in [#271](https://github.com/H1V35/hivex/issues/271) reports.
 
 A [locating search](../guide.md#locate-without-copying) therefore orients like a helper's quote above: its coordinates, headings, excerpt and relationship kinds choose what to read, and each rule the agent applies, cites or shows the owner it reads whole with `read`, with its section, exceptions and replacements. An empty relationship list does not make a section unqualified. A `read` that names the version the caller holds answers that it is unchanged without its text; the caller, not HiveX, holds that version.
+
+## Amendment (owner, 2026-12-09): rules validated in an adopting project
+
+An adopting project compared its guidelines and procedures with what HiveX 0.17.2 installs and found rules its owner had validated there that HiveX lacked. On 2026-12-09 the owner decided to adopt seven of them in HiveX's general form, as [#283](https://github.com/H1V35/hivex/issues/283) records:
+
+- Each rule an agent states, as the [recover-before-acting amendment](#amendment-owner-2026-11-26-recover-before-acting) requires, is said in words besides its document, line and the owner's date, and a question to the owner about conflicting rules shows every rule that governs the case with what it says. The `hivex` skill, the context-reading method, the review and Git skills, the skills section of `AGENTS.md` and the hook's messages carry it.
+- The independent review procedure template checks every finding against sources and code, rejecting a `low` or `info` one only when its only effect is a defence for a hypothetical case and a `medium` or `high` one only when it is false. A change of the reviewer's model calls for a full review in a new session, and each full review keeps its evidence in its own directory.
+- `hivex-implement` fixes defects at their root, admits a `shortcut:` mark only for a limit no current need reaches, with a concrete condition and `git grep` as its register, and carries a self-review list that `hivex-review` also checks.
+- A baseline review, like any routine that finds work in the tracker procedure template, proposes its issues to the owner and opens only those accepted. That replaces `hivex-review`'s «record actionable findings as issues».
+- The engineering template asks each pull request that adds a dependency for a supply-chain assessment, with a seven-day release age and an exact pin.
+
+Template changes reach existing projects when they adopt them, as the [cross-vendor amendment](#amendment-2026-10-03-cross-vendor-review-and-runner-pools) says.
 
 ## Relationships
 
