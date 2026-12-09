@@ -62,9 +62,11 @@ Documents own ephemeral SQLite retrieval alongside parsing and authored navigati
 Code they run at build time for the four release targets, from `cargo metadata` on 2026-12-10, is accepted with the crates HiveX chose for each purpose:
 
 - `libsqlite3-sys` compiles and links SQLite's C source, because `rusqlite`'s `bundled` feature gives every platform the same SQLite without a system library; with `bundled_bindings` its bindings are prebuilt and no `bindgen` runs.
-- The build scripts of `libc`, `num-traits`, `proc-macro2`, `quote`, `serde`, `serde_core`, `serde_json`, `zmij` and the four `icu_*_data` crates only detect the compiler or set `cfg` flags. `pulldown-cmark`'s does nothing without its `gen-tests` feature, which HiveX does not enable.
+- The build scripts of `libc`, `num-traits`, `proc-macro2`, `quote`, `serde_json`, `zmij`, `icu_collator_data`, `icu_locale_fallback_data`, `icu_normalizer_data` and `icu_properties_data` only detect the compiler or set `cfg` flags. Those of `serde` and `serde_core` do the same and also write a Rust module, `private.rs`, from a template in their own source, named after their patch version. `pulldown-cmark`'s does nothing without its `gen-tests` feature, which HiveX does not enable.
 - The proc-macros `serde_derive`, for `serde`'s `derive`, and `displaydoc`, `yoke-derive`, `zerofrom-derive` and `zerovec-derive`, which the ICU crates use, including those behind `url`.
-- For development only, `rust-code-analysis` brings `tree-sitter` and ten grammars, which compile C, the `num-derive` proc-macro and the `cfg` build scripts of `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils`, `syn` 1 and `uuid`'s `getrandom`. None reaches the release executable.
+- For development only, and none of it reaches the release executable:
+  - `rust-code-analysis`, the source-quality analyzer, parses with Tree-sitter, so `tree-sitter` and its grammars compile their C parsers: `tree-sitter-ccomment`, `tree-sitter-cpp`, `tree-sitter-java`, `tree-sitter-javascript`, `tree-sitter-mozcpp`, `tree-sitter-mozjs`, `tree-sitter-preproc`, `tree-sitter-python`, `tree-sitter-rust` and `tree-sitter-typescript`. Four of them, `ccomment`, `mozcpp`, `preproc` and `python`, also compile a C++ scanner. The analyzer also brings the `num-derive` proc-macro and the `cfg` build scripts of `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils` and `syn` 1.
+  - `uuid` brings `getrandom`, whose build script sets `cfg` flags.
 
 ## Local and CI verification
 
