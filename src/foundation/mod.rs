@@ -348,6 +348,11 @@ fn template_operations(root: &Path) -> Result<Vec<FileOperation>> {
 fn config_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>> {
   let bytes = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
   match serde_json::from_slice(bytes) {
+    // Extensions were removed in 0.18.0; `update` would otherwise retire the skills they installed.
+    Ok(Value::Object(object)) if object.contains_key("extensions") => Err(error(
+      "INVALID_CONFIG",
+      format!("{CONFIG} has unsupported field: extensions"),
+    )),
     Ok(Value::Object(object)) => Ok(object),
     _ => Err(error(
       "INVALID_CONFIG",

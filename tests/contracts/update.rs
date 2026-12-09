@@ -586,6 +586,41 @@ fn inventories_track_ownership_and_reject_paths_outside_the_managed_trees() {
 }
 
 #[test]
+fn a_configuration_that_still_lists_extensions_is_refused_before_any_write() {
+  let p = Project::new();
+  p.ok(&["init"]);
+  // What an extension left: its pin and a skill the inventory records as installed.
+  let mut config = p.read_json("hivex.json");
+  config["extensions"] = json!([{"repository":"OWNER/REPO","version":"1.0.0"}]);
+  p.json("hivex.json", &config);
+  p.write(".agents/skills/demo/SKILL.md", "# Demo\n");
+  let mut inventory: Vec<String> =
+    serde_json::from_value(p.read_json(".agents/.hivex-managed.json")).unwrap();
+  inventory.push(".agents/skills/demo/SKILL.md".to_owned());
+  p.json(".agents/.hivex-managed.json", &json!(inventory));
+  fs::remove_file(p.path(".agents/skills/hivex/SKILL.md")).unwrap();
+  let before = (
+    fs::read(p.path("hivex.json")).unwrap(),
+    fs::read(p.path(".agents/.hivex-managed.json")).unwrap(),
+  );
+  for command in ["update", "init"] {
+    assert_eq!(p.error(&[command])["error"]["code"], "INVALID_CONFIG");
+  }
+  assert_eq!(
+    fs::read_to_string(p.path(".agents/skills/demo/SKILL.md")).unwrap(),
+    "# Demo\n"
+  );
+  assert!(!p.path(".agents/skills/hivex/SKILL.md").exists());
+  assert_eq!(
+    (
+      fs::read(p.path("hivex.json")).unwrap(),
+      fs::read(p.path(".agents/.hivex-managed.json")).unwrap(),
+    ),
+    before
+  );
+}
+
+#[test]
 fn projects_without_inventory_keep_their_own_hivex_named_skills() {
   let p = Project::new();
   p.ok(&["init"]);
