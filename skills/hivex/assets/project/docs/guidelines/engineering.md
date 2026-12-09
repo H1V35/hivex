@@ -2,7 +2,7 @@
 title: "Engineering"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 tags: [engineering, quality, workflow]
 ---
 
@@ -20,6 +20,7 @@ Prefer domain-driven design: group behavior by meaningful domain responsibilitie
 
 Prefer an existing library, standard facility or small direct implementation when it solves the problem. Create files and abstractions for meaningful responsibilities, not to satisfy arbitrary structure. Keep code self-explanatory; documentation records intent and reasons that code cannot explain, without narrating what code, configuration or tests already declare, such as imports, modules or routes.
 
+<a id="new-dependencies"></a>
 A pull request that adds a dependency, a development one included because its install and build code runs on developers' machines, records its supply-chain assessment, and the reviewer verifies the evidence: its maintainers and their continuity with an established organisation or ecosystem rather than a fresh solo account; the code it runs on install or build, such as an install script, a build script or a plugin, each named with the reason to accept it where the project's policy allows that code at all; the count and list of its transitive dependencies, preferring none or a small auditable set; the selected version's publication date, at least seven days before, or a temporary exception the pull request justifies, and an exact pin of that version with no range; and a registry entry whose repository is the public source of the published package. Silence is not green: an item that could not be established is reported as unverified, and a mismatch is an explicit exception, never a pass.
 
 Delegate suitable bounded subtasks when authorized and useful. Keep responsibility for the integrated result. Model and effort choices belong to the task or project configuration, not to issue labels.

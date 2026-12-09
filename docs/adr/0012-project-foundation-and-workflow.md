@@ -2,7 +2,7 @@
 title: Project foundation and adaptive workflow
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 tags: [adr, workflow, adoption]
 ---
 
@@ -112,7 +112,7 @@ An adopting project compared its guidelines and procedures with what HiveX 0.17.
 - The independent review procedure template checks every finding against sources and code and rejects a false one with that evidence; of the rest, it rejects a `low` or `info` one only when its only effect is a defence for a hypothetical case. A change of the reviewer's model calls for a full review in a new session instead of any resumed one, including the coverage check of the [proportionate-record amendment](#amendment-owner-2026-11-26-a-proportionate-failure-record), and each full review keeps its evidence in its own directory.
 - `hivex-implement` fixes defects at their root, admits a `shortcut:` mark only for a limit no current need reaches, with a concrete condition and `git grep` as its register, and carries a self-review list that `hivex-review` also checks.
 - A baseline review, like any routine that finds work in the tracker procedure template and in HiveX's own, proposes its issues to the owner and opens only those accepted. That replaces `hivex-review`'s «record actionable findings as issues».
-- The engineering template asks each pull request that adds a dependency for a supply-chain assessment, with a seven-day release age and an exact pin.
+- The engineering template asks each pull request that adds a dependency for a supply-chain assessment, with a seven-day release age and an exact pin. On 2026-12-10 the owner added that HiveX develops itself with what it tells adopting projects, starting with this rule ([#283](https://github.com/H1V35/hivex/issues/283#issuecomment-7569344595)). HiveX's [engineering guideline](../guidelines/engineering.md#development-and-verification) adopts it, with exact pins and a seven-day Dependabot cooldown, and the [Rust quality standard](../guidelines/rust-quality.md#dependencies) names the current dependencies' build-time code and their dated exception.
 
 Template changes reach existing projects when they adopt them, as the [cross-vendor amendment](#amendment-2026-10-03-cross-vendor-review-and-runner-pools) says.
 
