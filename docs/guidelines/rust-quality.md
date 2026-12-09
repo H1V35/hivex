@@ -2,7 +2,7 @@
 title: Rust quality and readability
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-01
+updated_at: 2026-12-10
 tags: [rust, quality]
 ---
 
@@ -55,6 +55,19 @@ Documents own ephemeral SQLite retrieval alongside parsing and authored navigati
 
 `cargo test --locked --test architecture` follows production module declarations from `src/main.rs`, checks imports and qualified paths (including relative paths and written macro tokens), and requires private submodules. Root aliases/glob imports and custom production `#[path]` redirection are rejected because they would obscure the dependency boundary. Normal local aliases remain usable: their imports establish the dependency and Rust privacy protects the exposed interface. Explicit test-only modules/functions are excluded from dependency checks; their behavior and source quality are still verified. The gate is a source policy check, not a compiler name-resolution engine or a security sandbox for arbitrary macro expansion.
 
+## Dependencies
+
+`Cargo.toml` pins each direct dependency, development ones included, to the exact version the lockfile resolves, as the [engineering guideline](engineering.md#development-and-verification) requires. The current dependencies were admitted before the foundation's [dependency admission](../../skills/hivex/assets/project/docs/guidelines/engineering.md#new-dependencies) applied to HiveX (owner, 2026-12-10): their maintainers, release age and provenance were not reassessed. That exception covers only the dependencies present on 2026-12-10; a new one, or a transitive one an update brings, passes the rule.
+
+Code they run at build time for the four release targets, from `cargo metadata` on 2026-12-10, is accepted with the crates HiveX chose for each purpose:
+
+- `libsqlite3-sys` compiles and links SQLite's C source, because `rusqlite`'s `bundled` feature gives every platform the same SQLite without a system library; with `bundled_bindings` its bindings are prebuilt and no `bindgen` runs.
+- The build scripts of `libc`, `num-traits`, `proc-macro2`, `quote`, `serde_json`, `zmij`, `icu_collator_data`, `icu_locale_fallback_data`, `icu_normalizer_data` and `icu_properties_data` only detect the compiler or set `cfg` flags. Those of `serde` and `serde_core` do the same and also write a Rust module, `private.rs`, from a template in their own source, named after their patch version. `pulldown-cmark`'s does nothing without its `gen-tests` feature, which HiveX does not enable.
+- The proc-macros `serde_derive`, for `serde`'s `derive`, and `displaydoc`, `yoke-derive`, `zerofrom-derive` and `zerovec-derive`, which the ICU crates use, including those behind `url`.
+- For development only, and none of it reaches the release executable:
+  - `rust-code-analysis`, the source-quality analyzer, parses with Tree-sitter, so `tree-sitter` and its grammars compile their C parsers: `tree-sitter-ccomment`, `tree-sitter-cpp`, `tree-sitter-java`, `tree-sitter-javascript`, `tree-sitter-mozcpp`, `tree-sitter-mozjs`, `tree-sitter-preproc`, `tree-sitter-python`, `tree-sitter-rust` and `tree-sitter-typescript`. Four of them, `ccomment`, `mozcpp`, `preproc` and `python`, also compile a C++ scanner. The analyzer also brings the `num-derive` proc-macro and the `cfg` build scripts of `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils` and `syn` 1.
+  - `uuid` brings `getrandom`, whose build script sets `cfg` flags.
+
 ## Local and CI verification
 
 ```sh
@@ -65,6 +78,6 @@ cargo test --locked --test quality --test architecture
 cargo test --locked
 ```
 
-The Quality workflow runs these gates on GitHub-hosted macOS, Linux and Windows runners, with the CLI contracts run against the release executable. Neither gate makes model calls. The analyzer, syntax libraries and development utility are not distributed. Release license notices follow only normal/build dependency edges, excluding development-only analyzers. `num-traits`, already present transitively, is an explicit runtime dependency for checked numeric conversions; compatible Markdown numeric metadata remains protected by source contracts. `granit-parser` stays on `~2.1`: 2.2 accepts under-indented or tab-indented quoted continuations by default, and its `strict_indentation` is stricter than 2.1 elsewhere. The metadata contract in `tests/contracts/validation.rs` accepts an indented continuation and rejects the other two; raise the requirement only when that contract still passes.
+The Quality workflow runs these gates on GitHub-hosted macOS, Linux and Windows runners, with the CLI contracts run against the release executable. Neither gate makes model calls. The analyzer, syntax libraries and development utility are not distributed. Release license notices follow only normal/build dependency edges, excluding development-only analyzers. `num-traits`, already present transitively, is an explicit runtime dependency for checked numeric conversions; compatible Markdown numeric metadata remains protected by source contracts. `granit-parser` stays on 2.1, pinned at `=2.1.0`: 2.2 accepts under-indented or tab-indented quoted continuations by default, and its `strict_indentation` is stricter than 2.1 elsewhere. The metadata contract in `tests/contracts/validation.rs` accepts an indented continuation and rejects the other two; raise the requirement only when that contract still passes.
 
 Changes to rules, parser versions or the dependency matrix require updating this authority and representative positive/negative cases.
