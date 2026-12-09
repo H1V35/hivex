@@ -26,10 +26,9 @@ const AGENTS: &str = "AGENTS.md";
 const AGENTS_TEMPLATE: &str = include_str!("../../skills/hivex/assets/project/AGENTS.md");
 const SKILLS_START: &str = "<!-- hivex:skills -->";
 const SKILLS_END: &str = "<!-- /hivex:skills -->";
-
-mod extension;
-
-use extension::Pin;
+/// The rule that ignored Claude's former per-machine links, which would now keep the committed
+/// copies out of Git.
+const FORMER_LINK_RULE: &str = "/.claude/skills/hivex*";
 
 /// Bundled files under `prefix`, by their path relative to it.
 macro_rules! bundled {
@@ -89,84 +88,9 @@ static SKILL_FILES: &[(&str, &[u8])] = bundled![
   "hivex/templates/typescript/docs/guidelines/typescript.md",
 ];
 
-/// A file a bundle installs.
-struct BundleFile {
-  path: String,
-  bytes: Vec<u8>,
-  /// Unix execute permission, carried from an extension.
-  executable: bool,
-}
-
-/// What a project installs: the bundled foundation with its extensions applied.
-struct Bundle {
-  templates: Vec<BundleFile>,
-  /// Skill files, relative to `.agents/skills/`.
-  skills: Vec<BundleFile>,
-  /// Ignore rules added by extensions.
-  ignore: Vec<String>,
-  /// Extension releases in use, whose older cached releases go once installation succeeds.
-  kept: Vec<extension::Kept>,
-}
-
-impl Bundle {
-  fn with_extensions(root: &Path, pins: &[Pin]) -> Result<Self> {
-    let owned = |files: &[(&str, &[u8])]| -> Vec<BundleFile> {
-      files
-        .iter()
-        .map(|(path, bytes)| BundleFile {
-          path: (*path).to_owned(),
-          bytes: bytes.to_vec(),
-          executable: false,
-        })
-        .collect()
-    };
-    let mut bundle = Self {
-      templates: owned(TEMPLATE_FILES),
-      skills: owned(SKILL_FILES),
-      ignore: Vec::new(),
-      kept: Vec::new(),
-    };
-    for pin in pins {
-      let release = extension::load(root, pin, &bundle.skill_names())?;
-      bundle.kept.push(release.kept);
-      extension::apply(&mut bundle, release.content);
-    }
-    Ok(bundle)
-  }
-
-  fn skill_names(&self) -> Vec<String> {
-    let mut names: Vec<String> = self
-      .skills
-      .iter()
-      .map(|file| extension::skill_name(&file.path).to_owned())
-      .collect();
-    names.dedup();
-    names
-  }
-
-  fn ignore_rules(&self) -> Vec<String> {
-    // HiveX's own rules come last, so no earlier rule can re-include their paths.
-    self
-      .ignore
-      .iter()
-      .cloned()
-      .chain(IGNORE_RULES.iter().map(|rule| (*rule).to_owned()))
-      .collect()
-  }
-
-  /// The rules that ignored Claude's former per-machine links, which would now keep the
-  /// committed copies out of Git.
-  fn former_link_rules(&self) -> Vec<String> {
-    std::iter::once("/.claude/skills/hivex*".to_owned())
-      .chain(
-        self
-          .skill_names()
-          .into_iter()
-          .map(|name| format!("/.claude/skills/{name}")),
-      )
-      .filter(|rule| !self.ignore.contains(rule))
-      .collect()
-  }
+/// The skill a path relative to `.agents/skills/` belongs to.
+fn skill_name(path: &str) -> &str {
+  path.split('/').next().unwrap_or(path)
 }
 
 /// A host CLI and the idempotent steps it runs for the ponytail plugin.
@@ -234,7 +158,6 @@ struct FileOperation {
   content: Content,
   path: String,
   state: OperationState,
-  executable: bool,
 }
 
 enum Content {
@@ -352,22 +275,22 @@ fn split_crlf_lines(text: &str) -> impl Iterator<Item = &str> {
     .map(|line| line.strip_suffix('\r').unwrap_or(line))
 }
 
-fn missing_ignore_rules<'a>(text: &str, rules: &'a [String]) -> Vec<&'a String> {
+fn missing_ignore_rules(text: &str) -> Vec<&'static str> {
   let lines: Vec<_> = split_crlf_lines(text).collect();
   // The last matching rule wins, so a later negation could re-include local state.
   let effective = lines
     .iter()
     .rposition(|line| line.starts_with('!'))
     .map_or(&lines[..], |negation| &lines[negation + 1..]);
-  rules
-    .iter()
-    .filter(|rule| !effective.contains(&rule.as_str()))
+  IGNORE_RULES
+    .into_iter()
+    .filter(|rule| !effective.contains(rule))
     .collect()
 }
 
-/// `existing` with the `retired` rules removed and the missing `rules` appended, or `None` when
-/// nothing changes.
-fn ignore_update(existing: Option<&[u8]>, rules: &[String], retired: &[String]) -> Option<Vec<u8>> {
+/// `existing` with the `retired` rules removed and the missing managed rules appended, or `None`
+/// when nothing changes.
+fn ignore_update(existing: Option<&[u8]>, retired: &[&str]) -> Option<Vec<u8>> {
   let existing = existing.unwrap_or_default();
   let mut bytes: Vec<u8> = existing
     .split_inclusive(|byte| *byte == b'\n')
@@ -380,7 +303,7 @@ fn ignore_update(existing: Option<&[u8]>, rules: &[String], retired: &[String]) 
     .copied()
     .collect();
   let text = String::from_utf8_lossy(&bytes).into_owned();
-  let missing = missing_ignore_rules(&text, rules);
+  let missing = missing_ignore_rules(&text);
   if missing.is_empty() && bytes == existing {
     return None;
   }
@@ -399,27 +322,23 @@ fn ignore_update(existing: Option<&[u8]>, rules: &[String], retired: &[String]) 
   Some(bytes)
 }
 
-fn template_operations(root: &Path, bundle: &Bundle, pins: &[Pin]) -> Result<Vec<FileOperation>> {
+fn template_operations(root: &Path) -> Result<Vec<FileOperation>> {
   let created_at = creation_date()?;
-  bundle
-    .templates
+  TEMPLATE_FILES
     .iter()
-    // An extension's `.gitignore` starts the managed ignore operation instead.
-    .filter(|file| file.path != IGNORE_FILE)
-    .map(|file| {
-      let target = destination(root, &file.path, DestinationKind::File)?;
-      let bytes = match file.path.as_str() {
-        _ if target.exists => file.bytes.clone(),
-        CONFIG => pinned_config(&config_object(&file.bytes)?, pins),
-        path if is_dated(path) => dated_template(&file.bytes, &created_at),
-        _ => file.bytes.clone(),
+    .map(|(path, bytes)| {
+      let target = destination(root, path, DestinationKind::File)?;
+      let bytes = match *path {
+        _ if target.exists => bytes.to_vec(),
+        CONFIG => pinned_config(&config_object(bytes)?),
+        _ if is_dated(path) => dated_template(bytes, &created_at),
+        _ => bytes.to_vec(),
       };
       Ok(FileOperation {
         absolute_path: target.absolute_path,
         content: Content::Bytes(bytes),
-        path: file.path.clone(),
+        path: (*path).to_owned(),
         state: OperationState::planned(target.exists),
-        executable: file.executable,
       })
     })
     .collect()
@@ -437,22 +356,14 @@ fn config_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>> {
   }
 }
 
-/// `config` with `version` set to this release and `extensions` to `pins` as its first fields,
-/// pretty-printed.
-fn pinned_config(config: &serde_json::Map<String, Value>, pins: &[Pin]) -> Vec<u8> {
+/// `config` with `version` set to this release as its first field, pretty-printed.
+fn pinned_config(config: &serde_json::Map<String, Value>) -> Vec<u8> {
   let mut object = serde_json::Map::new();
   object.insert("version".into(), VERSION.into());
-  if !pins.is_empty() {
-    let pins = pins
-      .iter()
-      .map(|pin| json!({"repository": pin.repository, "version": pin.version}))
-      .collect();
-    object.insert("extensions".into(), Value::Array(pins));
-  }
   object.extend(
     config
       .iter()
-      .filter(|(key, _)| !matches!(key.as_str(), "version" | "extensions"))
+      .filter(|(key, _)| *key != "version")
       .map(|(key, value)| (key.clone(), value.clone())),
   );
   let mut text = serde_json::to_string_pretty(&Value::Object(object)).expect("JSON serializes");
@@ -517,9 +428,8 @@ fn version_mismatch(pinned: &str) -> HiveXError {
   .with_details(json!({"installed": VERSION, "pinned": pinned}))
 }
 
-/// `update` moves the pin to this release, but never back to an older one, and records the
-/// extension releases it installed.
-fn pin_operation(root: &Path, pins: &[Pin], pins_changed: bool) -> Result<Option<FileOperation>> {
+/// `update` moves the pin to this release, but never back to an older one.
+fn pin_operation(root: &Path) -> Result<Option<FileOperation>> {
   let target = destination(root, CONFIG, DestinationKind::File)?;
   if !target.exists {
     return Ok(None);
@@ -533,14 +443,13 @@ fn pin_operation(root: &Path, pins: &[Pin], pins_changed: bool) -> Result<Option
   let config = config_object(&read_existing(&target, CONFIG)?)?;
   Ok(Some(FileOperation {
     absolute_path: target.absolute_path,
-    content: Content::Bytes(pinned_config(&config, pins)),
+    content: Content::Bytes(pinned_config(&config)),
     path: CONFIG.to_owned(),
-    state: if pinned.as_deref() == Some(VERSION) && !pins_changed {
+    state: if pinned.as_deref() == Some(VERSION) {
       OperationState::Preserved
     } else {
       OperationState::Updated
     },
-    executable: false,
   }))
 }
 
@@ -560,8 +469,8 @@ fn creation_date() -> Result<String> {
   Ok(civil_date(elapsed.as_secs() / 86_400))
 }
 
-/// Extension files may lack frontmatter; they are installed unchanged. LF and CRLF
-/// frontmatter are both dated, keeping the file's line endings.
+/// Markdown without frontmatter is installed unchanged. LF and CRLF frontmatter are both dated,
+/// keeping the file's line endings.
 fn dated_template(bytes: &[u8], created_at: &str) -> Vec<u8> {
   let Ok(text) = std::str::from_utf8(bytes) else {
     return bytes.to_vec();
@@ -598,28 +507,18 @@ fn dated_template(bytes: &[u8], created_at: &str) -> Vec<u8> {
   .into_bytes()
 }
 
-/// The managed rules appended to `.gitignore`, starting a missing file from an extension's
-/// template when it has one. `update` also removes the former link rules; `init` keeps them,
-/// because it also keeps the former links, which Windows could not check out if committed.
-fn ignore_operation(root: &Path, bundle: &Bundle, refresh: bool) -> Result<FileOperation> {
+/// The managed rules appended to `.gitignore`. `update` also removes the former link rule; `init`
+/// keeps it, because it also keeps the former links, which Windows could not check out if committed.
+fn ignore_operation(root: &Path, refresh: bool) -> Result<FileOperation> {
   let relative_path = IGNORE_FILE;
-  let rules = bundle.ignore_rules();
-  let retired = if refresh {
-    bundle.former_link_rules()
-  } else {
-    Vec::new()
-  };
+  let retired: &[&str] = if refresh { &[FORMER_LINK_RULE] } else { &[] };
   let target = destination(root, relative_path, DestinationKind::File)?;
   let existing = if target.exists {
     Some(read_existing(&target, relative_path)?)
   } else {
-    bundle
-      .templates
-      .iter()
-      .find(|file| file.path == IGNORE_FILE)
-      .map(|file| file.bytes.clone())
+    None
   };
-  let (bytes, state) = match ignore_update(existing.as_deref(), &rules, &retired) {
+  let (bytes, state) = match ignore_update(existing.as_deref(), retired) {
     Some(bytes) => (
       bytes,
       if target.exists {
@@ -636,7 +535,6 @@ fn ignore_operation(root: &Path, bundle: &Bundle, refresh: bool) -> Result<FileO
     content: Content::Bytes(bytes),
     path: relative_path.to_owned(),
     state,
-    executable: false,
   })
 }
 
@@ -760,31 +658,17 @@ fn agents_operation(root: &Path) -> Result<Option<FileOperation>> {
     content: Content::Bytes(bytes),
     path: AGENTS.to_owned(),
     state,
-    executable: false,
   }))
 }
 
-/// `init`'s `AGENTS.md`, created or found, with the skills section, which an extension's template
-/// may lack.
+/// `init`'s existing `AGENTS.md` with the skills section; a created one has it from the template.
 fn with_skills_section(root: &Path, operations: &mut [FileOperation]) -> Result<()> {
-  let Some(operation) = operations
+  if let Some(operation) = operations
     .iter_mut()
-    .find(|operation| operation.path == AGENTS)
-  else {
-    return Ok(());
-  };
-  match (&operation.state, &operation.content) {
-    (OperationState::Created, Content::Bytes(bytes)) => {
-      if let Some(bytes) = skills_update(bytes)? {
-        operation.content = Content::Bytes(bytes);
-      }
-    }
-    (OperationState::Preserved, _) => {
-      if let Some(found) = agents_operation(root)? {
-        *operation = found;
-      }
-    }
-    _ => {}
+    .find(|operation| operation.path == AGENTS && operation.state == OperationState::Preserved)
+    && let Some(found) = agents_operation(root)?
+  {
+    *operation = found;
   }
   Ok(())
 }
@@ -798,13 +682,17 @@ fn read_existing(target: &Destination, relative_path: &str) -> Result<Vec<u8>> {
   })
 }
 
-fn skill_operations(root: &Path, bundle: &Bundle, refresh: bool) -> Result<Vec<FileOperation>> {
+fn skill_operations(root: &Path, refresh: bool) -> Result<Vec<FileOperation>> {
+  let mut names: Vec<_> = SKILL_FILES
+    .iter()
+    .map(|(path, _)| skill_name(path))
+    .collect();
+  names.dedup();
   let mut operations = Vec::new();
-  for name in bundle.skill_names() {
-    let files: Vec<_> = bundle
-      .skills
+  for name in names {
+    let files: Vec<_> = SKILL_FILES
       .iter()
-      .filter(|file| extension::skill_name(&file.path) == name)
+      .filter(|(path, _)| skill_name(path) == name)
       .collect();
     for base in SKILL_DIRECTORIES {
       operations.extend(skill_directory_operations(root, base, &files, refresh)?);
@@ -819,10 +707,10 @@ fn skill_operations(root: &Path, bundle: &Bundle, refresh: bool) -> Result<Vec<F
 fn skill_directory_operations(
   root: &Path,
   base: &str,
-  files: &[&BundleFile],
+  files: &[&(&str, &[u8])],
   refresh: bool,
 ) -> Result<Vec<FileOperation>> {
-  let name = extension::skill_name(&files[0].path);
+  let name = skill_name(files[0].0);
   let directory = format!("{base}/{name}");
   let target = destination(root, &directory, DestinationKind::Link)?;
   let linked = target.exists
@@ -830,7 +718,7 @@ fn skill_directory_operations(
   if !linked {
     return files
       .iter()
-      .map(|file| file_operation(root, &format!("{base}/{}", file.path), file, refresh))
+      .map(|(path, bytes)| file_operation(root, &format!("{base}/{path}"), bytes, refresh))
       .collect();
   }
   // The copy may be missing, or itself a link the same update replaces.
@@ -847,14 +735,13 @@ fn skill_directory_operations(
     } else {
       OperationState::Preserved
     },
-    executable: false,
   };
   if unlink.state == OperationState::Preserved {
     return Ok(vec![unlink]);
   }
   let mut operations = vec![unlink];
-  for file in files {
-    let relative = format!("{base}/{}", file.path);
+  for (path, bytes) in files {
+    let relative = format!("{base}/{path}");
     let absolute_path = normalize_path(&root.join(&relative));
     // The link is removed first, so its copies are planned without a destination check.
     if !absolute_path.starts_with(root) {
@@ -865,10 +752,9 @@ fn skill_directory_operations(
     }
     operations.push(FileOperation {
       absolute_path,
-      content: Content::Bytes(file.bytes.clone()),
+      content: Content::Bytes(bytes.to_vec()),
       path: relative,
       state: OperationState::Created,
-      executable: file.executable,
     });
   }
   Ok(operations)
@@ -884,16 +770,9 @@ fn resolved(path: &Path) -> Option<PathBuf> {
   })
 }
 
-fn file_operation(
-  root: &Path,
-  path: &str,
-  file: &BundleFile,
-  refresh: bool,
-) -> Result<FileOperation> {
+fn file_operation(root: &Path, path: &str, bytes: &[u8], refresh: bool) -> Result<FileOperation> {
   let target = destination(root, path, DestinationKind::File)?;
-  let current = target.exists
-    && read_existing(&target, path)? == file.bytes
-    && is_executable(&target.absolute_path) == file.executable;
+  let current = target.exists && read_existing(&target, path)? == bytes;
   Ok(FileOperation {
     state: match (target.exists, current) {
       (false, _) => OperationState::Created,
@@ -901,21 +780,9 @@ fn file_operation(
       _ => OperationState::Preserved,
     },
     absolute_path: target.absolute_path,
-    content: Content::Bytes(file.bytes.clone()),
+    content: Content::Bytes(bytes.to_vec()),
     path: path.to_owned(),
-    executable: file.executable,
   })
-}
-
-#[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
-  use std::os::unix::fs::PermissionsExt;
-  fs::metadata(path).is_ok_and(|entry| entry.permissions().mode() & 0o111 != 0)
-}
-
-#[cfg(not(unix))]
-fn is_executable(_: &Path) -> bool {
-  false
 }
 
 fn write_operations(operations: &[FileOperation]) -> Result<()> {
@@ -982,26 +849,7 @@ fn write_operation(operation: &FileOperation) -> std::io::Result<()> {
       .open(&operation.absolute_path)?
       .write_all(bytes)?;
   }
-  #[cfg(unix)]
-  set_executable(&operation.absolute_path, operation.executable)?;
-  // Windows files have no execute permission to carry.
-  #[cfg(not(unix))]
-  let _ = operation.executable;
   Ok(())
-}
-
-#[cfg(unix)]
-fn set_executable(path: &Path, executable: bool) -> std::io::Result<()> {
-  use std::os::unix::fs::PermissionsExt;
-  let mut permissions = fs::metadata(path)?.permissions();
-  let mode = permissions.mode();
-  let mode = if executable {
-    mode | ((mode & 0o444) >> 2)
-  } else {
-    mode & !0o111
-  };
-  permissions.set_mode(mode);
-  fs::set_permissions(path, permissions)
 }
 
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
@@ -1070,17 +918,14 @@ fn plugins(hosts: &[HostSteps], status: HostStatus) -> Value {
     .collect()
 }
 
-/// What `init` or `update` did to the project's files and which extension releases it installed.
-struct Outcome<'a> {
-  command: &'a str,
-  operations: &'a [FileOperation],
-  pins: &'a [Pin],
-}
-
-fn report(outcome: &Outcome, hosts: &[HostSteps], status: HostStatus) -> Value {
+fn report(
+  command: &str,
+  operations: &[FileOperation],
+  hosts: &[HostSteps],
+  status: HostStatus,
+) -> Value {
   let paths = |state| {
-    let mut paths: Vec<_> = outcome
-      .operations
+    let mut paths: Vec<_> = operations
       .iter()
       .filter(|operation| operation.state == state)
       .map(|operation| operation.path.as_str())
@@ -1090,15 +935,9 @@ fn report(outcome: &Outcome, hosts: &[HostSteps], status: HostStatus) -> Value {
     });
     paths
   };
-  let extensions: Vec<Value> = outcome
-    .pins
-    .iter()
-    .map(|pin| json!({"repository": pin.repository, "version": pin.version}))
-    .collect();
   json!({
-    "command": outcome.command,
+    "command": command,
     "created": paths(OperationState::Created),
-    "extensions": extensions,
     "modelCalls": 0,
     "plugins": plugins(hosts, status),
     "preserved": paths(OperationState::Preserved),
@@ -1109,100 +948,46 @@ fn report(outcome: &Outcome, hosts: &[HostSteps], status: HostStatus) -> Value {
 
 /// Prepare the missing foundation files, skill copies for every agent and ignore rules of the project
 /// at `root`, and the skills section of its `AGENTS.md`, without changing anything else that
-/// exists, and install the ponytail plugin in Claude and Codex. `extension` adds an extension at its newest release to a project without `hivex.json`.
-pub fn initialize(root: &str, extension: Option<&str>) -> Result<Value> {
+/// exists, and install the ponytail plugin in Claude and Codex.
+pub fn initialize(root: &str) -> Result<Value> {
   let root = project_root(root)?;
   // Retained state must not hide a symlink or a conflicting `.hivex` entry.
   destination(&root, ".hivex/.gitignore", DestinationKind::File)?;
   if let Some(pinned) = pinned_version(&root)?.filter(|pinned| pinned != VERSION) {
     return Err(version_mismatch(&pinned));
   }
-  let config = project_config(&root)?;
-  let mut pins = config
-    .as_ref()
-    .map(extension::pins)
-    .transpose()?
-    .unwrap_or_default();
-  if let Some(repository) = extension {
-    if config.is_some() {
-      return Err(error(
-        "INVALID_ARGUMENT",
-        "hivex.json already exists; add the extension to its extensions list",
-      ));
-    }
-    let version = extension::latest(&root, repository)?;
-    pins.push(Pin {
-      repository: repository.to_owned(),
-      version,
-    });
-  }
-  let bundle = Bundle::with_extensions(&root, &pins)?;
-  let mut operations = template_operations(&root, &bundle, &pins)?;
+  let mut operations = template_operations(&root)?;
   with_skills_section(&root, &mut operations)?;
-  operations.extend(managed_operations(&root, &bundle, false)?);
+  operations.extend(managed_operations(&root, false)?);
   write_operations(&operations)?;
-  extension::prune(&root, &bundle.kept);
   Ok(report(
-    &Outcome {
-      command: "init",
-      operations: &operations,
-      pins: &pins,
-    },
+    "init",
+    &operations,
     &PONYTAIL_INSTALL,
     install_status,
   ))
 }
 
-/// Bring the managed parts of the project at `root` up to this release and each extension up to
-/// its newest release: the skill copies for every agent, the ignore rules, the skills section of
-/// `AGENTS.md`, the pinned versions and the ponytail plugin. Project files are neither created nor
-/// otherwise changed.
+/// Bring the managed parts of the project at `root` up to this release: the skill copies for
+/// every agent, the ignore rules, the skills section of `AGENTS.md`, the pinned version and the
+/// ponytail plugin. Project files are neither created nor otherwise changed.
 pub fn update(root: &str) -> Result<Value> {
   let root = project_root(root)?;
   destination(&root, ".hivex/.gitignore", DestinationKind::File)?;
-  let pinned = project_config(&root)?
-    .as_ref()
-    .map(extension::pins)
-    .transpose()?
-    .unwrap_or_default();
-  let pins = pinned
-    .iter()
-    .map(|pin| {
-      let latest = extension::latest(&root, &pin.repository)?;
-      let newer = release(&latest) > release(&pin.version);
-      Ok(Pin {
-        repository: pin.repository.clone(),
-        version: if newer { latest } else { pin.version.clone() },
-      })
-    })
-    .collect::<Result<Vec<_>>>()?;
-  let bundle = Bundle::with_extensions(&root, &pins)?;
-  let mut operations = managed_operations(&root, &bundle, true)?;
+  let mut operations = managed_operations(&root, true)?;
   operations.extend(agents_operation(&root)?);
-  operations.extend(pin_operation(&root, &pins, pins != pinned)?);
+  operations.extend(pin_operation(&root)?);
   write_operations(&operations)?;
-  extension::prune(&root, &bundle.kept);
   Ok(report(
-    &Outcome {
-      command: "update",
-      operations: &operations,
-      pins: &pins,
-    },
+    "update",
+    &operations,
     &PONYTAIL_UPDATE,
     update_status,
   ))
 }
 
-/// The project's `hivex.json`, when it has one.
-fn project_config(root: &Path) -> Result<Option<serde_json::Map<String, Value>>> {
-  match fs::read(root.join(CONFIG)) {
-    Ok(bytes) => config_object(&bytes).map(Some),
-    Err(_) => Ok(None),
-  }
-}
-
-fn managed_operations(root: &Path, bundle: &Bundle, refresh: bool) -> Result<Vec<FileOperation>> {
-  let mut operations = skill_operations(root, bundle, refresh)?;
+fn managed_operations(root: &Path, refresh: bool) -> Result<Vec<FileOperation>> {
+  let mut operations = skill_operations(root, refresh)?;
   let planned: Vec<String> = operations
     .iter()
     .map(|operation| operation.path.clone())
@@ -1225,7 +1010,7 @@ fn managed_operations(root: &Path, bundle: &Bundle, refresh: bool) -> Result<Vec
     installed.iter().cloned().chain(still_present).collect()
   };
   operations.push(inventory_operation(root, &recorded)?);
-  operations.push(ignore_operation(root, bundle, refresh)?);
+  operations.push(ignore_operation(root, refresh)?);
   Ok(operations)
 }
 
@@ -1265,7 +1050,7 @@ fn previous_inventory(root: &Path) -> Result<Vec<String>> {
     .map(|(path, _)| format!(".agents/skills/{path}"));
   let links = SKILL_FILES
     .iter()
-    .map(|(path, _)| format!(".claude/skills/{}", extension::skill_name(path)));
+    .map(|(path, _)| format!(".claude/skills/{}", skill_name(path)));
   let mut paths: Vec<String> = files
     .chain(links)
     .filter(|path| fs::symlink_metadata(root.join(path)).is_ok())
@@ -1310,7 +1095,6 @@ fn retired_operations(
       content,
       path: path.clone(),
       state: OperationState::Removed,
-      executable: false,
     });
   }
   Ok(operations)
@@ -1332,7 +1116,6 @@ fn inventory_operation(root: &Path, installed: &[String]) -> Result<FileOperatio
     absolute_path: target.absolute_path,
     content: Content::Bytes(bytes),
     path: MANAGED.to_owned(),
-    executable: false,
   })
 }
 

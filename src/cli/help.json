@@ -26,7 +26,7 @@
     {
       "modelCalls": 0,
       "name": "init",
-      "usage": "init [--extension <repository>] [--root <project>]"
+      "usage": "init [--root <project>]"
     },
     {
       "modelCalls": 0,
