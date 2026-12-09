@@ -1,10 +1,10 @@
 {
+  "version": "0.18.0",
   "include": [
     "AGENTS.md",
     "README.md",
     "docs/**/*.md",
-    "skills/**/*.md",
-    "templates/**/*.md"
+    "skills/**/*.md"
   ],
   "archive": [
     "docs/archive/**/*.md"
