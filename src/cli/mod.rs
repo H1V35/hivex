@@ -54,13 +54,11 @@ fn command(args: &[String]) -> Result<Value> {
 }
 
 fn initialize(args: &[String]) -> Result<Value> {
-  let arguments = Arguments::parse(args, &["root", "extension"], &[])?;
+  let arguments = Arguments::parse(args, &["root"], &[])?;
   if arguments.positionals().len() != 1 {
-    return Err(invalid(
-      "Use init [--extension <repository>] [--root <project>]",
-    ));
+    return Err(invalid("Use init [--root <project>]"));
   }
-  let report = crate::foundation::initialize(arguments.root(), arguments.value("extension"))?;
+  let report = crate::foundation::initialize(arguments.root())?;
   Ok(with_hooks(report, arguments.root()))
 }
 

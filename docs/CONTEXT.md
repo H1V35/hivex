@@ -2,7 +2,7 @@
 title: "HiveX domain language"
 status: accepted
 created_at: 2026-09-05
-updated_at: 2026-11-28
+updated_at: 2026-12-09
 tags: [domain, project-knowledge]
 ---
 
@@ -17,8 +17,6 @@ HiveX gives agents and people a reusable project foundation and focused access t
 **Initialization**: Preparing missing foundation files and configuration, copying the bundled skills into `.agents/skills` and `.claude/skills`, where Claude Code reads them, for the project to commit, while preserving project-owned files, and installing the ponytail plugin in Claude Code and Codex.
 
 **Update**: Bringing both skill copies, replacing Claude's former links with copies, the managed ignore rules, the skills section of `AGENTS.md` and the pinned release to the installed release and the ponytail plugin to its latest release, without creating or changing other project-owned files.
-
-**Extension**: A Git repository whose release tags add skills and project files to the bundled foundation, pinned in `hivex.json` and installed by `init`/`update`; see the [guide](guide.md#extensions).
 
 **Pinned release**: The HiveX version a project records in `hivex.json`. Initialization and update enforce it; other commands warn when the installed release differs.
 
