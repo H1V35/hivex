@@ -979,9 +979,11 @@ pub fn initialize(root: &str) -> Result<Value> {
 pub fn update(root: &str) -> Result<Value> {
   let root = project_root(root)?;
   destination(&root, ".hivex/.gitignore", DestinationKind::File)?;
+  // The configuration is checked first, as `init` does, so its error is the one reported.
+  let pin = pin_operation(&root)?;
   let mut operations = managed_operations(&root, true)?;
   operations.extend(agents_operation(&root)?);
-  operations.extend(pin_operation(&root)?);
+  operations.extend(pin);
   write_operations(&operations)?;
   Ok(report(
     "update",

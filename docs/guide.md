@@ -63,7 +63,7 @@ New installations ignore `.hivex/` as retained local state and `.reviews/` for l
 
 `.agents/.hivex-managed.json` records the skill files HiveX installed in both directories, and Claude's links in projects an earlier release prepared. `update` removes those a newer release no longer provides, listing them under `removed`; in projects initialized before the inventory existed, only the bundled skill files and links that are present count as managed, so other skills, even with a `hivex` prefix, are kept. `init` removes nothing and keeps recording what an earlier release installed. An inventory listing paths outside `.agents/skills/<skill>/` or `.claude/skills/<skill>` fails with `INVALID_CONFIG`.
 
-Version 0.18.0 removed extensions ([#282](https://github.com/H1V35/hivex/issues/282)). A `hivex.json` that still lists `extensions` fails with `INVALID_CONFIG` in the source commands and in `init` and `update`, which write nothing, because the inventory records the skills an extension installed and `update` would remove them. Once the field is gone, `update` removes those skills like any other a release no longer provides; to keep them as the project's own, also remove their paths from the inventory first.
+Version 0.18.0 removed extensions ([#282](https://github.com/H1V35/hivex/issues/282)). A `hivex.json` that still lists `extensions` fails with `INVALID_CONFIG` in the source commands and in `init` and `update`, which write nothing, because the inventory records the skills an extension installed and `update` would remove them.
 
 ## Enforce recovery with host hooks
 

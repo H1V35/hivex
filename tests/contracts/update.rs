@@ -618,6 +618,11 @@ fn a_configuration_that_still_lists_extensions_is_refused_before_any_write() {
     ),
     before
   );
+  // The configuration error is the one reported, even when the entrypoint is also invalid.
+  p.write("AGENTS.md", "# Rules\n<!-- /hivex:skills -->\n");
+  for command in ["update", "init"] {
+    assert_eq!(p.error(&[command])["error"]["code"], "INVALID_CONFIG");
+  }
 }
 
 #[test]
