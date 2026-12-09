@@ -23,8 +23,8 @@ use std::fmt;
 
 /// Larger inputs are let through with a warning rather than parsed: an answer must stay fast.
 pub const MAX_INPUT: usize = 8 * 1024 * 1024;
-const REMINDER: &str = "This project uses HiveX. Before acting, whether coordinating, briefing, implementing, reviewing, researching or answering, recover what has been decided on the topic with `hivex search`, `hivex relations` and `hivex read`, and state the rules you apply with document, line and the owner's date. Remembered or summarised context is not verified: after a compaction, recover again. Until this session runs one of those commands, edits, agent launches, the MCP tools the project gates, `git commit` and `gh pr create` are denied.";
-const DENIAL: &str = "HiveX: this session has not recovered what has been decided on its topic since it started or was last compacted. Run `hivex search \"<the task's topic>\" --max-bytes 65536`, read the authorities it returns with `hivex read` and follow `hivex relations`, state the rules you apply with document, line and the owner's date, then retry.";
+const REMINDER: &str = "This project uses HiveX. Before acting, whether coordinating, briefing, implementing, reviewing, researching or answering, recover what has been decided on the topic with `hivex search`, `hivex relations` and `hivex read`, and state in words the rules you apply, with document, line and the owner's date. Remembered or summarised context is not verified: after a compaction, recover again. Until this session runs one of those commands, edits, agent launches, the MCP tools the project gates, `git commit` and `gh pr create` are denied.";
+const DENIAL: &str = "HiveX: this session has not recovered what has been decided on its topic since it started or was last compacted. Run `hivex search \"<the task's topic>\" --max-bytes 65536`, read the authorities it returns with `hivex read` and follow `hivex relations`, state in words the rules you apply, with document, line and the owner's date, then retry.";
 /// Tools that only read, which the hook lets through without a word.
 const READING: &[&str] = &[
   "Read",
