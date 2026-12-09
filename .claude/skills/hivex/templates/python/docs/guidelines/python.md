@@ -2,6 +2,7 @@
 title: "Python standard"
 status: draft
 created_at: 2026-10-19
+updated_at: 2026-12-09
 tags: [python, quality]
 ---
 
@@ -18,7 +19,7 @@ Let uv own the interpreter, environments and locked dependencies; do not maintai
   ```python
   # /// script
   # requires-python = ">=3.11"
-  # dependencies = ["openpyxl"]
+  # dependencies = ["openpyxl==3.1.5"]
   # ///
   ```
 
