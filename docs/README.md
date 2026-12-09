@@ -2,7 +2,7 @@
 title: "Documentation map"
 status: accepted
 created_at: 2026-09-07
-updated_at: 2026-10-19
+updated_at: 2026-12-10
 tags: [documentation, navigation]
 ---
 
@@ -19,7 +19,7 @@ HiveX supplies a reusable workflow and reliable project knowledge to people and 
 | Find a project decision without a model | [Source-reading guide](guide.md#recover-context) | The result's current passage and its explicit relationships |
 | Validate affected knowledge | [Structural checks](guide.md#validate-structure) | Source and code review still judge meaning, scope and permission |
 | Write, replace or archive knowledge | [Markdown convention](../skills/hivex/references/markdown.md) | [Archival contract](adr/0011-shared-knowledge-and-selective-history.md), [history catalogue](archive/README.md) |
-| Implement or review a change | [Engineering policy](guidelines/engineering.md) | [Module/execution boundaries](adr/0013-domain-modules-and-execution-integrations.md), [Rust quality](guidelines/rust-quality.md), [domain language](CONTEXT.md) |
+| Implement or review a change | [Engineering policy](guidelines/engineering.md) | [Module/execution boundaries](adr/0013-domain-modules-and-execution-integrations.md), [Rust quality](guidelines/rust-quality.md), [domain language](CONTEXT.md), [independent review](procedures/independent-review.md) |
 | Adopt HiveX or update workflow skills | [Project foundation](adr/0012-project-foundation-and-workflow.md) | [Initialization](guide.md#initialize-a-project), [pinned release](guide.md#pin-the-release), [npm migration](guide.md#migrate-from-npm), [language templates](../skills/hivex/templates/README.md) |
 | Manage an issue, PR or merge | [Tracker procedure](procedures/issue-tracker.md) | [Triage labels](guidelines/triage-labels.md), [knowledge before merge](guidelines/engineering.md#knowledge-before-merge) |
 | Run development checks or CI | [Development guide](guide.md#development) | [Rust quality](guidelines/rust-quality.md), [hosted CI](procedures/self-hosted-runner.md) |
