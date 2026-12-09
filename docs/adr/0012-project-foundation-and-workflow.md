@@ -42,7 +42,7 @@ The former graph-completeness and zero-warning gate is retained in the [historic
 
 The owner replaced the same-model reviewer rule. A reviewer from a different model vendor surfaces defects a same-vendor review misses; in Compi it caught defects the same-model review had approved. Implementation currently runs on Claude Code, so the foundation's initial reviewer is `gpt-6.1-sol` with `xhigh` effort, read-only through Codex, following `hivex-review`. Projects record their reviewer profile in their engineering guideline and may change it while keeping a different vendor. The foundation ships the [independent review procedure](../../skills/hivex/assets/project/docs/procedures/independent-review.md) with its report schema.
 
-The foundation also ships the [self-hosted runner pool procedure](../../skills/hivex/assets/project/docs/procedures/self-hosted-runners.md) for private projects running CI on their own machines: a pool of single-job runners, each with a private `HOME` so setup actions do not replace the owner's toolchain or each other's binaries. HiveX itself is public and keeps its GitHub-hosted runners under the [execution procedure](../procedures/self-hosted-runner.md).
+The foundation also ships the [self-hosted runner pool procedure](../../skills/hivex/assets/project/docs/procedures/self-hosted-runners.md) for private projects running CI on their own machines: a pool of single-job runners, each with a private `HOME` so setup actions do not replace the owner's toolchain or each other's binaries. HiveX itself is public and keeps its GitHub-hosted runners under the [execution procedure](../procedures/self-hosted-runners.md).
 
 `init` creates these files only when absent. Existing projects adopt them deliberately when updating HiveX.
 

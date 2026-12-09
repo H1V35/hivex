@@ -2,13 +2,13 @@
 title: "GitHub Actions execution"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-01
+updated_at: 2026-12-10
 tags: [ci, security]
 ---
 
 # GitHub Actions execution
 
-Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions. This document keeps its existing path for published-package and historical links.
+Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions.
 
 Each platform job uses the Rust release, rustfmt and Clippy pinned by `rust-toolchain.toml`, which rustup installs on the runner. Cargo performs all checks; source verification does not require Bun or Node.js. A final `quality` job, which the `main` ruleset requires, passes only when every platform job passed. The committed Cargo lockfile remains frozen.
 

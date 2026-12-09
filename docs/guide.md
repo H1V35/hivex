@@ -2,7 +2,7 @@
 title: "HiveX guide"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 tags: [cli, retrieval, adoption]
 ---
 
@@ -251,6 +251,8 @@ HIVEX_TEST_BINARY=target/release/hivex cargo test --locked
 ```
 
 `HIVEX_TEST_BINARY` runs the public CLI contracts against the given executable (`target/release/hivex.exe` on Windows). Contract deadlines assume an optimized build, as users install it. The Quality workflow runs these steps on `macos-15`, `ubuntu-latest` and `windows-latest`; a final `quality` job, which the `main` ruleset requires, passes only when every platform passed. Contract tests that create symbolic links run only on Unix. No synthetic model server or model test suite remains.
+
+HiveX [adopts itself](guidelines/engineering.md#shared-project-foundation): after changing a bundled skill or template, or the version, run `target/release/hivex update` and commit what it changes. On Linux, Quality also runs that executable's `update` and `init` and fails while they would change the repository.
 
 The development tool has one command, `cargo run --locked --bin hivex-dev -- notices <target> <output>`, which writes the third-party license notices for a target's normal and build dependencies, excluding development-only analyzers. The release workflow ships them in each archive; follow the [release procedure](procedures/releasing.md) to publish a release.
 
