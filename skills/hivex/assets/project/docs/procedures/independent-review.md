@@ -91,7 +91,7 @@ Check the effective profile before trusting the report:
 
 ## Review later changes as a delta
 
-Resume the same session so the reviewer keeps its own context; refresh the tracker captures first if they changed. Do not restate its findings. When the reviewer's model has changed since that session, run a full review in a new session and directory instead: a delta would rest on another model's reading of the earlier revisions. A delta writes into the `$OUT` of the session it resumes. The new revision's merge base is recorded as the first review's was. When it differs from the previous revision's, the delta also covers the full diff from the new base, which can show changes the diff between heads misses, and checks what that base brought in, the diff between the two bases, against the pull request's changes where both touch the same behaviour. When the previous revision has no recorded base, the delta says so.
+Resume the same session so the reviewer keeps its own context; refresh the tracker captures first if they changed. Do not restate its findings. When the reviewer's model has changed since that session, run a full review in a new session and directory instead, here and wherever this procedure resumes a session: a resumed session would rest on another model's reading of the earlier revisions. A delta writes into the `$OUT` of the session it resumes. The new revision's merge base is recorded as the first review's was. When it differs from the previous revision's, the delta also covers the full diff from the new base, which can show changes the diff between heads misses, and checks what that base brought in, the diff between the two bases, against the pull request's changes where both touch the same behaviour. When the previous revision has no recorded base, the delta says so.
 
 ```bash
 PREV_SHA=$SHA SHA=$(git rev-parse HEAD)
@@ -128,7 +128,7 @@ cp "$OUT/$PREV_SHA.session" "$OUT/$SHA.session"
 
 ## Check a list the review did not see
 
-A review that ran before its pull request was opened could not check the pull request's list of the decisions it applies, and a review no longer covers that list once it changes without a new commit. In both cases, capture the pull request and resume the same session, asking it to check the current list against the full diff it reviewed, from the merge base recorded with that revision's review. Each check keeps its capture and report under its own name, so the earlier ones stay, and the latest one covers the list being merged when its capture holds that list.
+A review that ran before its pull request was opened could not check the pull request's list of the decisions it applies, and a review no longer covers that list once it changes without a new commit. In both cases, capture the pull request and resume the same session, unless the reviewer's model has changed as [above](#review-later-changes-as-a-delta), asking it to check the current list against the full diff it reviewed, from the merge base recorded with that revision's review. Each check keeps its capture and report under its own name, so the earlier ones stay, and the latest one covers the list being merged when its capture holds that list.
 
 ```bash
 STAMP=$(date -u +%Y%m%dT%H%M%SZ) PR=<pr>
@@ -162,7 +162,7 @@ jq '.structured_output' "$OUT/$SHA.coverage-$STAMP.claude.json" > "$OUT/$SHA.cov
 ## Verify and record
 
 - Check that the report's verification names the HiveX commands the reviewer ran in this session, with the rules they established, and that it checked the decision list's coverage, or that a later [check](#check-a-list-the-review-did-not-see) did for the list being merged. A report without them is incomplete: ask for that recovery in a delta. A delta in the same session may rely on what it read there while those sources are unchanged.
-- The reviewer can be wrong, so check every finding, whatever its severity, against the sources and the code before applying or rejecting it, and record that check with its disposition. Reject a `low` or `info` finding the check does not show false only when its only effect is to add a defence for a hypothetical case, giving that reason; reject a `medium` or `high` one only when it is false; apply the rest. Add a regression check for a demonstrated defect when it protects meaningful behavior.
+- The reviewer can be wrong, so check every finding, whatever its severity, against the sources and the code before applying or rejecting it, and record that check with its disposition. Reject a finding the check shows false, with that evidence. Of the rest, reject a `low` or `info` one only when its only effect is to add a defence for a hypothetical case, giving that reason, and apply every other one, `medium` and `high` included. Add a regression check for a demonstrated defect when it protects meaningful behavior.
 - Record the review on the pull request: independence level, tool, model and effort; reviewed revisions; verdict; each finding with its disposition; and the reviewer's limits. Note checks it could not run, such as CI in a sandbox without network, and their actual results.
 - The pull request comment is the durable record; `.reviews/` is local evidence that may be deleted once the pull request is merged.
 - Review does not grant merge or publication permission.
