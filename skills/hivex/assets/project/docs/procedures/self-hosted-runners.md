@@ -2,13 +2,13 @@
 title: "Self-hosted runner pool"
 status: draft
 created_at: 2026-10-03
-updated_at: 2026-10-30
+updated_at: 2026-12-10
 tags: [ci, runner, security]
 ---
 
 # Self-hosted runner pool
 
-Apply this procedure only when the project runs GitHub Actions on self-hosted runners; delete it otherwise. Use self-hosted runners only for private repositories and repository-owned branches. Public repositories and fork pull requests run on GitHub-hosted runners: a persistent personal machine must not execute untrusted code.
+Apply this procedure only when the project runs GitHub Actions on self-hosted runners; otherwise replace its content with where and how the project's CI runs, since `hivex init` recreates a missing file. Use self-hosted runners only for private repositories and repository-owned branches. Public repositories and fork pull requests run on GitHub-hosted runners: a persistent personal machine must not execute untrusted code.
 
 ## Size the pool
 

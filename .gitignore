@@ -1,6 +1,5 @@
 /node_modules
 /target
-/.hivex/
 
 /dist
 
@@ -14,3 +13,4 @@
 
 # Local cross-vendor review traces; the pull request keeps the durable report.
 /.reviews/
+/.hivex/

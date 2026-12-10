@@ -2,7 +2,7 @@
 title: "Triage labels"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-10-02
+updated_at: 2026-12-10
 tags: [workflow, issues]
 ---
 
@@ -38,6 +38,6 @@ Use area or component labels that match this project. Preserve useful existing c
 
 ## HiveX catalogue alignment
 
-The common catalogue is owned by [the Git skill](../../skills/hivex-git/assets/labels.json). GitHub mirrors those names, colours and meanings. Product-specific area labels belong to each adopting project, so Compi areas are not copied here.
+The common catalogue is owned by [the Git skill](../../skills/hivex-git/assets/labels.json). GitHub mirrors those names, colours and meanings. Dependabot also creates and applies its own `dependencies`, `github_actions` and `rust` labels to the update pull requests the [engineering policy](engineering.md#development-and-verification) admits; they stay outside the catalogue and triage. Product-specific area labels belong to each adopting project, so Compi areas are not copied here.
 
 The former HiveX `spec` label on #17 and #80 is retired after preserving their architectural classification with `architecture`; their titles, specification criteria and existing readiness/type labels remain unchanged. Unused default aliases are removed rather than maintaining duplicate roles. Historical issue text is not rewritten.
