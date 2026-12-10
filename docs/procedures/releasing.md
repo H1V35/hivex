@@ -2,7 +2,7 @@
 title: "Release publication"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-01
+updated_at: 2026-12-10
 tags: [release, distribution]
 ---
 
@@ -12,7 +12,7 @@ A release is a Git tag `vX.Y.Z` on `main` whose version equals the one in `Cargo
 
 ## Prepare the version
 
-1. Set the new version in `Cargo.toml` and run `cargo update --workspace` so `Cargo.lock` records it.
+1. Set the new version in `Cargo.toml` and run `cargo update --workspace` so `Cargo.lock` records it. Build the release executable and run `target/release/hivex update`, which moves the pin in `hivex.json` to it; Quality fails until it is committed.
 2. Update the release-specific examples in `README.md` and the [guide](../guide.md#install-the-cli), including the Rust release their `cargo +<release> install` names from `rust-toolchain.toml`, and the documents whose content changes with the release.
 3. Merge the change into `main` through a reviewed pull request whose `quality` check passed, under the [tracker procedure](issue-tracker.md).
 
