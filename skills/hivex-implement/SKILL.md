@@ -37,7 +37,7 @@ Before opening the pull request, review your own change as its review will, toge
 - Before deleting anything as unused, search for its consumers in code, documentation, scripts and configuration; verify yourself the candidates a tool or heuristic finds.
 - When a sibling pull request merged after the branch started, review the combined result, not only the diff.
 - Read your own diff line by line for what passing tests miss, such as zero taken as false, a missing `await`, a swallowed error, a copied wrong variable or an off-by-one at a boundary.
-- Keep to the issue's scope: record residue where the project's tracker procedure says instead of fixing it in passing, and when the fix belongs at another level, say so instead of adding a special case to shared code.
+- Keep to the issue's scope: record residue where the project's tracker procedure says, or on the issue when it says nothing, instead of fixing it in passing, and when the fix belongs at another level, say so instead of adding a special case to shared code.
 - Check that a shared order comes from the side that owns the state, not from clients' clocks, with explicit tie-breaks, and that anything delivered more than once is written idempotently.
 
 Record durable decisions through `hivex-document`. Obtain an independent `hivex-review` under the project's engineering policy. Resolve findings on their merits, then use `hivex-git` to complete commit, PR and CI work under the project's Git procedure.
