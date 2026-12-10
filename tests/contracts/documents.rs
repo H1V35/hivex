@@ -673,19 +673,19 @@ fn initialization_refuses_symlinks_and_conflicting_nested_ignores_atomically() {
     .arg("init");
   // Linux refuses to run a just-copied file while a process forked by a parallel test still
   // holds it open for writing ("Text file busy"); that lasts only until the fork executes.
-  let output = (0..50)
-    .find_map(|_| match command.output() {
-      Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
-        #[expect(
-          clippy::disallowed_methods,
-          reason = "nothing signals the end of the busy state; fifty tries only bound a failure"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        None
-      }
-      result => Some(result.unwrap()),
-    })
-    .expect("the copied executable stayed busy");
+  let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+  let mut output = command.output();
+  while matches!(&output, Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy)
+    && std::time::Instant::now() < deadline
+  {
+    #[expect(
+      clippy::disallowed_methods,
+      reason = "nothing signals the end of the busy state; the deadline only bounds a failure"
+    )]
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    output = command.output();
+  }
+  let output = output.unwrap();
   assert_eq!(output.status.code(), Some(0));
   assert!(p.path(".agents/skills/hivex/SKILL.md").is_file());
   for rule in ["!knowledge.sqlite", "*"] {

@@ -23,7 +23,7 @@ Follow CI to an actual result and confirm the independent review covers the revi
 
 Verify the project's knowledge-before-merge requirements, using the [foundation policy](../hivex/assets/project/docs/guidelines/engineering.md#knowledge-before-merge) when establishing them. Review the current Markdown, explicit relationships and affected code together. A real source or implementation defect still blocks; historical graph coverage alone does not. Neither green CI nor a model label replaces that evidence.
 
-Merge when the branch contains the current integration branch, CI passed on that combined state, required review passes, the integrator has read the diff and existing owner authorization covers it. A change that grants, consumes or narrows a permission, or changes the project's record of authorizations, is shown to the owner explained in words and merges only with the owner's explicit approval of that head, even where the project delegates merges. Update the appropriate checkout safely after integration.
+Merge when the branch contains the current integration branch, CI passed on that combined state, required review passes, the integrator has read the diff and existing owner authorization covers it. A change that grants, consumes or narrows a permission, an edit to the project's record of authorizations that does so included, is shown to the owner explained in words and merges only with the owner's explicit approval of that head, even where the project delegates merges. Update the appropriate checkout safely after integration.
 
 ## Clean up completed work
 

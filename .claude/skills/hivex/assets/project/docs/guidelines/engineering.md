@@ -42,6 +42,9 @@ Make checkable rules checked. When a rule can be enforced by a lint, a test or a
 
 Run the relevant checks for the affected surfaces. Documentation and configuration need appropriate reference, format or behavior checks, not a test for every edit. Record what was actually verified and any material limits; do not turn unavailable or interrupted checks into passes.
 
+<a id="shared-machine"></a>
+When agents and CI share a machine, each heavy job caps its parallelism so that together they fit the machine. Nobody removes another run's lock or lease, or stops its server.
+
 ## Independent review
 
 Use one independent review by default before integrating a pull request, covering scope, correctness and project standards. Add another when concrete risk or findings justify it. The reviewer works read-only in a session that never saw the implementation, follows `hivex-review` and runs under the [independent review procedure](../procedures/independent-review.md).

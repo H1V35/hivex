@@ -29,7 +29,7 @@ Give every run its own external resources, such as a per-run database branch nam
 
 A cancelled job can leave processes running that hold the runner's locks. Pass the cancellation to every process each step started, and have each job end only the leftovers of an earlier job on its own runner, never another runner's, an agent's or the owner's processes.
 
-When agents and CI share the machine, each heavy build or test caps its parallelism so that together they fit the machine. Never remove another run's lock or lease, or stop its server.
+When agents share the runners' machine, its jobs and theirs follow the engineering guideline's [rule for a shared machine](../guidelines/engineering.md#shared-machine).
 
 ## Cap each runner's caches
 
