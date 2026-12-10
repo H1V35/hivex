@@ -3,10 +3,12 @@ use crate::error::{HiveXError, Result};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // Managed rules stay last so earlier project rules cannot re-include their paths.
 const IGNORE_RULES: [&str; 2] = ["/.hivex/", "/.reviews/"];
@@ -857,12 +859,38 @@ fn write_operation(operation: &FileOperation) -> std::io::Result<()> {
   Ok(())
 }
 
+/// A host CLI that never finishes would otherwise hold `init` or `update` with it.
+const HOST_COMMAND_LIMIT: Duration = Duration::from_secs(120);
+
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
-  Command::new(program)
-    .args(args)
+  run_within(Command::new(program).args(args), HOST_COMMAND_LIMIT)
+}
+
+/// Runs `command` for at most `limit`, then stops it and fails with `TimedOut`.
+fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
+  let mut child = command
     .stdin(Stdio::null())
+    .stdout(Stdio::piped())
     .stderr(Stdio::null())
-    .output()
+    .spawn()?;
+  let mut stdout = child.stdout.take().expect("stdout is piped");
+  let (sender, receiver) = mpsc::channel();
+  // The output ends when the host exits, which is the signal this waits for.
+  thread::spawn(move || {
+    let mut bytes = Vec::new();
+    let _ = sender.send(stdout.read_to_end(&mut bytes).map(|_| bytes));
+  });
+  if let Ok(stdout) = receiver.recv_timeout(limit) {
+    let status = child.wait()?;
+    return Ok(Output {
+      status,
+      stdout: stdout?,
+      stderr: Vec::new(),
+    });
+  }
+  let _ = child.kill();
+  let _ = child.wait();
+  Err(std::io::ErrorKind::TimedOut.into())
 }
 
 #[cfg(unix)]
@@ -1151,4 +1179,35 @@ fn validate_destination_component(
     ));
   }
   Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+  use super::run_within;
+  use std::process::Command;
+  use std::time::{Duration, Instant};
+
+  #[test]
+  fn a_host_command_that_does_not_finish_is_stopped_at_its_limit() {
+    let started = Instant::now();
+    let error =
+      run_within(Command::new("sleep").arg("60"), Duration::from_millis(200)).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert!(
+      started.elapsed() < Duration::from_secs(30),
+      "took {:?}",
+      started.elapsed()
+    );
+  }
+
+  #[test]
+  fn a_host_command_that_finishes_keeps_its_output_and_status() {
+    let output = run_within(
+      Command::new("sh").args(["-c", "echo listed; exit 3"]),
+      Duration::from_secs(60),
+    )
+    .unwrap();
+    assert_eq!(output.stdout, b"listed\n");
+    assert_eq!(output.status.code(), Some(3));
+  }
 }
