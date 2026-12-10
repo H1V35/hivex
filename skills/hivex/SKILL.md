@@ -25,6 +25,10 @@ Use `context.complete` and its range to expand incomplete search results and reu
 
 Apply settled decisions autonomously. Expand with available documentation and tools when the first evidence is insufficient. Ask the owner only after those routes cannot resolve a consequential question, with sources, impact and a recommendation. When rules on the case conflict and their scope, exceptions and replacements do not settle it, the question shows every rule that governs that case, general ones included, each with what it says, so the owner decides with all of them in view.
 
+## Bound waits and check progress
+
+Every wait an agent makes, on a command, a signal, a file, a process or a shared turn, has a time limit, including one that continues after its turn ends. When the limit passes, the wait ends with an error that the agent reports, instead of waiting indefinitely. Before giving its status, the agent checks that its work is still advancing, such as live processes and growing output, rather than answering from memory.
+
 ## Maintain the Markdown base
 
 Before writing, check the map and search current and relevant historical knowledge for the existing authority; read its scope and replacements. Update that authority for the same topic instead of creating a parallel source. State useful relationships as ordinary Markdown links with their scope and reason, following [the Markdown convention](references/markdown.md#make-relationships-explicit). Keep one current home per topic; archive replaced text with dates, provenance and links rather than deleting it or retiring a live exception by age.

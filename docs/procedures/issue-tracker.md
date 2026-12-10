@@ -2,7 +2,7 @@
 title: "Issues, triage and pull requests"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 tags: [workflow, issues, review]
 ---
 
@@ -12,7 +12,7 @@ HiveX uses GitHub issues and pull requests in `H1V35/hivex`, with the `gh` CLI. 
 
 ## Define and select work
 
-Read the relevant issue, discussion and dependencies. Reuse an existing issue when its scope covers the request or finding; create a separate one when it is independently actionable or cannot fit the current scope. HiveX applies the foundation's [rule for routines](../../skills/hivex/assets/project/docs/procedures/issue-tracker.md#define-and-select-work): one that finds work proposes its issues to the owner. Read-only retrieval does not require a new issue.
+Read the relevant issue, discussion and dependencies. Reuse an existing issue when its scope covers the request or finding; create a separate one when it is independently actionable or cannot fit the current scope. HiveX applies the foundation's [rules for residue and routines](../../skills/hivex/assets/project/docs/procedures/issue-tracker.md#define-and-select-work): residue that work finds outside its issue's scope is noted on that issue, and a routine that finds work proposes its issues to the owner. Read-only retrieval does not require a new issue.
 
 Describe the intended outcome, boundaries and useful acceptance evidence. Split work into independently verifiable changes when that helps execution. Do not require a separate spec, a long user-story list or decision-map hierarchy for a task already defined.
 

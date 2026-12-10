@@ -2,7 +2,7 @@
 title: "Issues, triage and pull requests"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-12-09
+updated_at: 2026-12-10
 tags: [workflow, issues, review]
 ---
 
@@ -12,7 +12,7 @@ Use the repository's configured tracker and conventions. The default workflow is
 
 ## Define and select work
 
-Read the relevant issue, discussion and dependencies. Reuse an existing issue when its scope covers the request or finding; create a separate one when it is independently actionable or cannot fit the current scope. A routine that finds work, such as a baseline review or a maintenance pass, proposes its issues to the owner as a list and opens only those the owner accepts. Read-only retrieval does not require a new issue.
+Read the relevant issue, discussion and dependencies. Reuse an existing issue when its scope covers the request or finding; create a separate one when it is independently actionable or cannot fit the current scope. By default, residue that work finds outside its issue's scope is noted on that issue; a project that routes it elsewhere, such as through the agent's report to a coordinator, says so here. A routine that finds work, such as a baseline review or a maintenance pass, proposes its issues to the owner as a list and opens only those the owner accepts. Read-only retrieval does not require a new issue.
 
 Describe the intended outcome, boundaries and useful acceptance evidence. Split work into independently verifiable changes when that helps execution. Do not require a separate spec, a long user-story list or decision-map hierarchy for a task already defined.
 

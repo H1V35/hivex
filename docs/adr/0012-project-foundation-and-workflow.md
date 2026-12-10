@@ -116,6 +116,14 @@ An adopting project compared its guidelines and procedures with what HiveX 0.17.
 
 Template changes reach existing projects when they adopt them, as the [cross-vendor amendment](#amendment-2026-10-03-cross-vendor-review-and-runner-pools) says.
 
+## Amendment (owner, 2026-12-10): bounded waits, checked status and residue by procedure
+
+In an adopting project, an agent left a script waiting in the background, with no time limit, for a signal from another tool. The tool failed to start, the script hung for 7 h 38 min, and the agent ended its turn expecting the host to wake it when the command finished, so it slept through the night with a shared resource reserved. Asked for its status, it answered from memory that two or three hours remained, without checking that anything was advancing. On 2026-12-10 the owner accepted two rules, as Compi's coordinating agent relayed them; [#295](https://github.com/H1V35/hivex/issues/295) records that provenance, and the owner reviews them in its pull request. Every wait an agent makes, on a command, a signal, a file, a process or a shared turn, has a time limit after which it ends with an error the agent reports. Before giving its status, the agent checks that its work is still advancing instead of answering from memory.
+
+The `hivex` skill states both rules because every task loads it and `update` keeps it current in each project, while a foundation document reaches a project only when the project adopts it, as the [amendment of 2026-12-09](#amendment-owner-2026-12-09-rules-validated-in-an-adopting-project) says. They are criteria for the agent and name no host's tools; the harness still runs processes, as [Keep capabilities focused](#keep-capabilities-focused) says.
+
+The same day the owner decided that the residue item of `hivex-implement`'s self-review list follows the project's tracker procedure instead of always noting residue on the issue: «Añade en esa PR lo de la frase de hivex-implement» ([#295](https://github.com/H1V35/hivex/issues/295)). Compi's review of [H1V35/compi#2521](https://github.com/H1V35/compi/pull/2521) found the item at odds with Compi's procedure, where an agent that finds a detour outside its scope describes it in its report and the coordinator carries it to the plan (owner, 2026-12-04). Noting residue on the issue stays the default. The item itself says so for a procedure that is silent, because `update` does not change a project's procedure; the foundation's tracker procedure states it for new projects, and HiveX's applies it.
+
 ## Relationships
 
 - Extends [Product contract](0010-practical-knowledge-assistance.md): adds the project foundation and independent capabilities without making every phase mandatory.
