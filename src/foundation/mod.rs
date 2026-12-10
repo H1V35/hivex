@@ -866,10 +866,14 @@ const STOP_LIMIT: Duration = Duration::from_secs(5);
 const REAP_LIMIT: Duration = Duration::from_secs(1);
 
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
+  #[cfg(unix)]
+  let kill_tree = |id| Some(kill_group(id));
+  #[cfg(windows)]
+  let kill_tree = system_taskkill;
   run_within(
     Command::new(program).args(args),
     host_command_limit(),
-    tree_stopper,
+    kill_tree,
   )
 }
 
@@ -996,28 +1000,29 @@ fn wait_until(
   }
 }
 
-/// The command that kills the host with `id` and what it started: its process group on Unix, its
-/// process tree with the system's `taskkill` on Windows, which has none without `SystemRoot`.
-#[cfg_attr(
-  unix,
-  expect(
-    clippy::unnecessary_wraps,
-    reason = "Windows has no stopper without SystemRoot"
-  )
-)]
-fn tree_stopper(id: u32) -> Option<Command> {
-  #[cfg(unix)]
-  {
-    let mut command = Command::new("/bin/kill");
-    command.args(["-s", "KILL", "--", &format!("-{id}")]);
-    Some(command)
-  }
-  #[cfg(windows)]
-  std::env::var_os("SystemRoot").map(|root| {
-    let mut command = Command::new(Path::new(&root).join(r"System32\taskkill.exe"));
-    command.args(["/F", "/T", "/PID", &id.to_string()]);
-    command
-  })
+/// The command that kills the host with `id` and what it started, its process group.
+#[cfg(unix)]
+fn kill_group(id: u32) -> Command {
+  let mut command = Command::new("/bin/kill");
+  command.args(["-s", "KILL", "--", &format!("-{id}")]);
+  command
+}
+
+/// The command that kills the host with `id` and its process tree, through the system's own
+/// `taskkill`; there is none without an absolute `SystemRoot`.
+#[cfg(windows)]
+fn system_taskkill(id: u32) -> Option<Command> {
+  let mut command = Command::new(taskkill_path(std::env::var_os("SystemRoot"))?);
+  command.args(["/F", "/T", "/PID", &id.to_string()]);
+  Some(command)
+}
+
+#[cfg(windows)]
+fn taskkill_path(root: Option<std::ffi::OsString>) -> Option<PathBuf> {
+  let root = PathBuf::from(root?);
+  root
+    .is_absolute()
+    .then(|| root.join(r"System32\taskkill.exe"))
 }
 
 /// Tries to stop the unreaped host with the command `kill_tree` gives. That command has
@@ -1352,7 +1357,7 @@ mod tests {
     command: &mut Command,
     limit: Duration,
   ) -> std::io::Result<std::process::Output> {
-    run_within(command, limit, super::tree_stopper)
+    run_within(command, limit, |id| Some(super::kill_group(id)))
   }
   use std::process::Command;
   use std::time::{Duration, Instant};
@@ -1485,5 +1490,21 @@ mod tests {
     let output = run_within_tree(&mut sh("echo listed; exit 3"), Duration::from_secs(60)).unwrap();
     assert_eq!(output.stdout, b"listed\n");
     assert_eq!(output.status.code(), Some(3));
+  }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+  use std::path::PathBuf;
+
+  #[test]
+  fn only_an_absolute_system_root_gives_taskkill() {
+    assert_eq!(
+      super::taskkill_path(Some(r"C:\Windows".into())),
+      Some(PathBuf::from(r"C:\Windows\System32\taskkill.exe"))
+    );
+    assert_eq!(super::taskkill_path(Some("Windows".into())), None);
+    assert_eq!(super::taskkill_path(Some("".into())), None);
+    assert_eq!(super::taskkill_path(None), None);
   }
 }
