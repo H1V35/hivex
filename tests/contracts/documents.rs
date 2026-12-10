@@ -402,6 +402,11 @@ fn glob_matrix_keeps_explicit_hidden_and_vendor_selection() {
     // `**` crosses `/` only as a whole path component; inside one it is two `*`.
     (json!({"include":["docs/**/b.md"]}), vec!["docs/b.md"]),
     (json!({"include":["docs**b.md"]}), vec![]),
+    // Each alternate is parsed on its own: a leading `**/` crosses `/` even after `docs`.
+    (
+      json!({"include":["docs{**/,x/}d.md"]}),
+      vec!["docs/deep/d.md"],
+    ),
     // No character class matches `/`, and `[[:name:]]` is a POSIX class (globset 0.4.22).
     (json!({"include":["docs[!x]b.md"]}), vec![]),
     (
