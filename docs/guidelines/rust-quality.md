@@ -68,7 +68,7 @@ Code they run at build time for the four release targets, from `cargo metadata` 
   - `rust-code-analysis`, the source-quality analyzer, parses with Tree-sitter, so `tree-sitter` and its grammars compile their C parsers with `cc`: `tree-sitter-ccomment`, `tree-sitter-cpp`, `tree-sitter-java`, `tree-sitter-javascript`, `tree-sitter-mozcpp`, `tree-sitter-mozjs`, `tree-sitter-preproc`, `tree-sitter-python`, `tree-sitter-rust` and `tree-sitter-typescript`. Four of them, `ccomment`, `mozcpp`, `preproc` and `python`, also compile a C++ scanner. The analyzer also brings the `num-derive` proc-macro and the `cfg` build scripts of `crossbeam-deque`, `crossbeam-epoch`, `crossbeam-utils` and `syn` 1.
   - `uuid` brings `getrandom`, whose build script sets `cfg` flags.
 
-`globset` 0.4.22 changes what a `hivex.json` pattern selects under the `literal_separator` that `src/documents/selection.rs` sets, as the [guide](../guide.md#select-sources) states. The owner accepted that change to source selection (owner, 2026-12-10, [#288](https://github.com/H1V35/hivex/issues/288)), and the glob contract in `tests/contracts/documents.rs` covers it.
+`globset` 0.4.22 changes what a `hivex.json` pattern selects under the `literal_separator` that `src/documents/selection.rs` sets, as the [guide](../guide.md#select-sources) states. The owner accepted that change to source selection (owner, 2026-12-10, [#288](https://github.com/H1V35/hivex/issues/288#issuecomment-7570889042)), and the glob contract in `tests/contracts/documents.rs` covers it.
 
 ## Local and CI verification
 
