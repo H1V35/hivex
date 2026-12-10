@@ -6,8 +6,7 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -885,8 +884,9 @@ fn limit_from(milliseconds: Option<&str>) -> Duration {
     })
 }
 
-/// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, stops
-/// the command with what it started and fails with `TimedOut`.
+/// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, tries
+/// to stop the command with what it started and fails with `TimedOut`, carrying `STILL_RUNNING`
+/// when the stop could not be confirmed.
 fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
   #[cfg(unix)]
   std::os::unix::process::CommandExt::process_group(command, 0);
@@ -895,42 +895,58 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
     .stdout(Stdio::piped())
     .stderr(Stdio::null())
     .spawn()?;
-  let mut stdout = child.stdout.take().expect("stdout is piped");
+  let stdout = child.stdout.take().expect("stdout is piped");
   let (sender, receiver) = mpsc::channel();
-  let abandoned = Arc::new(AtomicBool::new(false));
-  let reader_abandoned = Arc::clone(&abandoned);
-  thread::spawn(move || {
-    let _ = sender.send(read_output(&mut stdout, &reader_abandoned));
-  });
+  thread::spawn(move || send_output(stdout, &sender));
   let deadline = Instant::now() + limit;
+  // This side owns what was read, so passing the limit frees it even while the reader waits.
+  let mut bytes = Vec::new();
+  let ended = loop {
+    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+      Ok(Ok(chunk)) if chunk.is_empty() => break Some(Ok(())),
+      Ok(Ok(chunk)) => bytes.extend_from_slice(&chunk),
+      Ok(Err(error)) => break Some(Err(error)),
+      Err(_) => break None,
+    }
+  };
+  drop(receiver);
   // The host is reaped only once its output has ended, so until then its id still names its
   // process group and the tree `stop` reaches.
-  if let Ok(stdout) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+  if let Some(read) = ended
     && let Some(status) = wait_until(&mut child, deadline)?
   {
-    return Ok(Output {
+    return read.map(|()| Output {
       status,
-      stdout: stdout?,
+      stdout: bytes,
       stderr: Vec::new(),
     });
   }
-  abandoned.store(true, Ordering::Relaxed);
-  stop(&mut child);
-  Err(std::io::ErrorKind::TimedOut.into())
+  if stop(&mut child) {
+    Err(std::io::ErrorKind::TimedOut.into())
+  } else {
+    Err(std::io::Error::new(
+      std::io::ErrorKind::TimedOut,
+      STILL_RUNNING,
+    ))
+  }
 }
 
-/// Reads `stdout` to its end, or until the output is `abandoned`: then it closes the pipe, so a
-/// process that escaped `stop` and keeps writing does not grow HiveX's memory.
-fn read_output(stdout: &mut impl Read, abandoned: &AtomicBool) -> std::io::Result<Vec<u8>> {
-  let mut bytes = Vec::new();
+/// Why a command that passed its limit is reported `stillRunning` rather than `timedOut`.
+const STILL_RUNNING: &str = "the host could not be confirmed stopped";
+
+/// Sends `stdout` in chunks, then an empty chunk at its end. It stops reading, closing the pipe,
+/// at the first chunk nobody receives any more.
+fn send_output(mut stdout: impl Read, sender: &mpsc::Sender<std::io::Result<Vec<u8>>>) {
   let mut chunk = [0; 8192];
   loop {
-    match stdout.read(&mut chunk) {
-      Ok(0) => return Ok(bytes),
-      Ok(_) if abandoned.load(Ordering::Relaxed) => return Ok(Vec::new()),
-      Ok(read) => bytes.extend_from_slice(&chunk[..read]),
-      Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-      Err(error) => return Err(error),
+    let message = match stdout.read(&mut chunk) {
+      Ok(read) => Ok(chunk[..read].to_vec()),
+      Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+      Err(error) => Err(error),
+    };
+    let last = !matches!(&message, Ok(bytes) if !bytes.is_empty());
+    if sender.send(message).is_err() || last {
+      return;
     }
   }
 }
@@ -957,7 +973,8 @@ fn wait_until(
 
 /// Tries to stop the unreaped host and what it started: its process group on Unix, its process
 /// tree on Windows. The stopper has `STOP_LIMIT` and each process it then kills `REAP_LIMIT`.
-fn stop(child: &mut std::process::Child) {
+/// `true` only when the stopper succeeded and the host was reaped.
+fn stop(child: &mut std::process::Child) -> bool {
   let deadline = Instant::now() + STOP_LIMIT;
   let id = child.id().to_string();
   #[cfg(unix)]
@@ -972,21 +989,34 @@ fn stop(child: &mut std::process::Child) {
     command.args(["/F", "/T", "/PID", &id]);
     command
   });
-  if let Some(mut tree) = tree {
-    let stopper = tree
+  let mut stopped = false;
+  if let Some(mut tree) = tree
+    && let Ok(mut stopper) = tree
       .stdin(Stdio::null())
       .stdout(Stdio::null())
       .stderr(Stdio::null())
-      .spawn();
-    if let Ok(mut stopper) = stopper
-      && !matches!(wait_until(&mut stopper, deadline), Ok(Some(_)))
-    {
+      .spawn()
+  {
+    if let Ok(Some(status)) = wait_until(&mut stopper, deadline) {
+      stopped = status.success();
+    } else {
       let _ = stopper.kill();
       let _ = wait_until(&mut stopper, Instant::now() + REAP_LIMIT);
     }
   }
   let _ = child.kill();
-  let _ = wait_until(child, Instant::now() + REAP_LIMIT);
+  let reaped = matches!(wait_until(child, Instant::now() + REAP_LIMIT), Ok(Some(_)));
+  stopped && reaped
+}
+
+/// The plugin status for a host command that failed.
+fn failure(error: &std::io::Error) -> &'static str {
+  match error.kind() {
+    std::io::ErrorKind::NotFound => "missing",
+    std::io::ErrorKind::TimedOut if error.get_ref().is_some() => "stillRunning",
+    std::io::ErrorKind::TimedOut => "timedOut",
+    _ => "failed",
+  }
 }
 
 #[cfg(unix)]
@@ -1008,15 +1038,13 @@ fn run_host(host: &str, args: &[&str]) -> std::io::Result<Output> {
   run_quietly(program.as_os_str(), args)
 }
 
-/// `None` once every step succeeded, otherwise `missing` without the host's CLI, `timedOut` for a
-/// step stopped at its limit or `failed`.
+/// `None` once every step succeeded, otherwise the status of the first step that failed.
 fn run_steps(host: &str, steps: &[&[&str]]) -> Option<&'static str> {
   for args in steps {
     match run_host(host, args) {
       Ok(output) if output.status.success() => {}
-      Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some("missing"),
-      Err(error) if error.kind() == std::io::ErrorKind::TimedOut => return Some("timedOut"),
-      _ => return Some("failed"),
+      Ok(_) => return Some("failed"),
+      Err(error) => return Some(failure(&error)),
     }
   }
   None
@@ -1031,9 +1059,8 @@ fn install_status(host: &str, steps: &[&[&str]]) -> &'static str {
   match run_host(host, &["plugin", "list", "--json"]) {
     Ok(output) if output.status.success() && listed(&output) => "current",
     Ok(output) if output.status.success() => update_status(host, steps),
-    Err(error) if error.kind() == std::io::ErrorKind::NotFound => "missing",
-    Err(error) if error.kind() == std::io::ErrorKind::TimedOut => "timedOut",
-    _ => "failed",
+    Ok(_) => "failed",
+    Err(error) => failure(&error),
   }
 }
 
@@ -1350,15 +1377,28 @@ mod tests {
   }
 
   #[test]
-  fn an_abandoned_output_stops_growing() {
-    let abandoned = std::sync::atomic::AtomicBool::new(true);
-    let mut endless = std::io::repeat(b'y');
-    assert_eq!(super::read_output(&mut endless, &abandoned).unwrap(), b"");
-    abandoned.store(false, std::sync::atomic::Ordering::Relaxed);
-    let mut listing: &[u8] = b"listed";
+  fn output_nobody_receives_stops_being_read() {
+    let (sender, receiver) = std::sync::mpsc::channel();
+    drop(receiver);
+    // An endless writer would keep this reading forever if it ignored the missing receiver.
+    super::send_output(std::io::repeat(b'y'), &sender);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    super::send_output(&b"listed"[..], &sender);
+    drop(sender);
+    let chunks: Vec<Vec<u8>> = receiver.iter().map(Result::unwrap).collect();
+    assert_eq!(chunks, [b"listed".to_vec(), Vec::new()]);
+  }
+
+  #[test]
+  fn a_stop_that_cannot_be_confirmed_has_its_own_status() {
+    use std::io::{Error, ErrorKind};
+    assert_eq!(super::failure(&ErrorKind::TimedOut.into()), "timedOut");
+    let unconfirmed = Error::new(ErrorKind::TimedOut, super::STILL_RUNNING);
+    assert_eq!(super::failure(&unconfirmed), "stillRunning");
+    assert_eq!(super::failure(&ErrorKind::NotFound.into()), "missing");
     assert_eq!(
-      super::read_output(&mut listing, &abandoned).unwrap(),
-      b"listed"
+      super::failure(&ErrorKind::PermissionDenied.into()),
+      "failed"
     );
   }
 
