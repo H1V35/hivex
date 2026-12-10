@@ -15,15 +15,15 @@ HiveX is an AI-first CLI for agents and people. The principal agent reasons and 
 HiveX is one executable with the six skills, the project foundation and the language templates built in; it needs no Node.js, Bun, npm, model credentials or Codex process. Each release `vX.Y.Z` on [GitHub Releases](https://github.com/H1V35/hivex/releases) provides prebuilt archives for macOS, Linux and Windows: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`. Each archive, `hivex-vX.Y.Z-<target>.tar.gz` (`.zip` on Windows), contains the executable, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and has a `.sha256` checksum file beside it. Download yours from the Releases page or with the GitHub CLI, check it and put `hivex` (`hivex.exe` on Windows) on your `PATH`:
 
 ```sh
-gh release download v0.18.2 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
-shasum -a 256 -c hivex-v0.18.2-aarch64-apple-darwin.tar.gz.sha256
-tar -xzf hivex-v0.18.2-aarch64-apple-darwin.tar.gz
+gh release download v0.18.3 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
+shasum -a 256 -c hivex-v0.18.3-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf hivex-v0.18.3-aarch64-apple-darwin.tar.gz
 ```
 
 The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with Cargo. Cargo compiles with the toolchain rustup selects where the command runs, not with the tag's `rust-toolchain.toml`, and HiveX declares no minimum Rust version, so name the release that file pins with `+<release>`, as below for this tag; rustup installs it if it is missing, unless its automatic installation is disabled, in which case run `rustup toolchain install <release>` first. `--force` replaces an installed version:
 
 ```sh
-cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.18.2 --locked hivex --bin hivex --force
+cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.18.3 --locked hivex --bin hivex --force
 ```
 
 Then run `hivex init` in the project root. Versions up to 0.11.1 were installed from the npm package `@h1v35/hivex`, now deprecated; existing projects [migrate from npm](#migrate-from-npm).
@@ -34,7 +34,7 @@ Then run `hivex init` in the project root. Versions up to 0.11.1 were installed 
 
 ```json
 {
-  "version": "0.18.2",
+  "version": "0.18.3",
   "include": ["docs/**/*.md"]
 }
 ```
