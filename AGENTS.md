@@ -12,7 +12,7 @@ The owner reserves the final merge decision for each PR. Agents prepare reviewed
 
 ## Project specifics
 
-Code, identifiers, comments, branches and documentation are English. Tracker/PR text and commit messages are Spanish; Conventional Commit types/scopes remain English. A change of language applies forward: historical artifacts are not translated. Durable knowledge belongs in repository Markdown authorities.
+Agents talk with the owner in Peninsular Spanish (es-ES), without voseo. Code, identifiers, comments, branches and documentation are English. Tracker/PR text and commit messages are Spanish; Conventional Commit types/scopes remain English. A change of language applies forward: historical artifacts are not translated. Durable knowledge belongs in repository Markdown authorities.
 
 <!-- hivex:skills -->
 
