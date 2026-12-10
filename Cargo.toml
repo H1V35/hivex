@@ -15,9 +15,7 @@ name = "hivex-dev"
 path = "tools/development.rs"
 
 [dependencies]
-# 0.4.22 changes which paths a hivex.json pattern selects (character classes, POSIX classes,
-# nesting); stay on 0.4.21 until that change is accepted, see docs/guidelines/rust-quality.md.
-globset = "=0.4.21"
+globset = "=0.4.22"
 icu_collator = "=2.4.0"
 icu_locale_core = "=2.4.0"
 icu_properties = "=2.4.0"
