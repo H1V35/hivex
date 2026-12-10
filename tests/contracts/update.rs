@@ -338,7 +338,7 @@ fn hanging_host(bin: &Path, name: &str) {
   fs::write(
     bin.join(format!("{name}.cmd")),
     format!(
-      "@echo {name} %*>>\"{}\"\r\n@ping -n 61 127.0.0.1 >nul\r\n",
+      "@echo {name} %*>>\"{}\"\r\n@\"%SystemRoot%\\System32\\ping.exe\" -n 61 127.0.0.1 >nul\r\n",
       log.display()
     ),
   )

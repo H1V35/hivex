@@ -861,24 +861,23 @@ fn write_operation(operation: &FileOperation) -> std::io::Result<()> {
 
 /// A host CLI that never finishes would otherwise hold `init` or `update` with it.
 const HOST_COMMAND_LIMIT: Duration = Duration::from_secs(120);
+/// What stopping a host that passed its limit may take.
+const STOP_LIMIT: Duration = Duration::from_secs(5);
 
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
   run_within(Command::new(program).args(args), host_command_limit())
 }
 
-/// Contract tests shorten the limit through the environment; release builds ignore it.
+/// `HIVEX_HOST_COMMAND_LIMIT_MS` replaces the limit so contract tests can reach it with the
+/// release executable (owner, 2026-12-10, #300).
 fn host_command_limit() -> Duration {
-  #[cfg(debug_assertions)]
-  if let Some(milliseconds) = std::env::var("HIVEX_HOST_COMMAND_LIMIT_MS")
+  std::env::var("HIVEX_HOST_COMMAND_LIMIT_MS")
     .ok()
     .and_then(|value| value.parse().ok())
-  {
-    return Duration::from_millis(milliseconds);
-  }
-  HOST_COMMAND_LIMIT
+    .map_or(HOST_COMMAND_LIMIT, Duration::from_millis)
 }
 
-/// Runs `command` until it exits and its output ends, for at most `limit` in all; past it, stops
+/// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, stops
 /// the command with what it started and fails with `TimedOut`.
 fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
   #[cfg(unix)]
@@ -895,22 +894,11 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
     let _ = sender.send(stdout.read_to_end(&mut bytes).map(|_| bytes));
   });
   let deadline = Instant::now() + limit;
-  let status = loop {
-    if let Some(status) = child.try_wait()? {
-      break status;
-    }
-    if Instant::now() >= deadline {
-      stop(&mut child);
-      return Err(std::io::ErrorKind::TimedOut.into());
-    }
-    #[expect(
-      clippy::disallowed_methods,
-      reason = "nothing signals the exit of a host that closed its output and keeps running"
-    )]
-    thread::sleep(Duration::from_millis(20));
-  };
-  // Something the host started can keep its output open after it exits.
-  if let Ok(stdout) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+  // The host is reaped only once its output has ended, so until then its id still names its
+  // process group and the tree `stop` reaches.
+  if let Ok(stdout) = receiver.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+    && let Some(status) = wait_until(&mut child, deadline)?
+  {
     return Ok(Output {
       status,
       stdout: stdout?,
@@ -921,26 +909,57 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
   Err(std::io::ErrorKind::TimedOut.into())
 }
 
-/// Stops the host and what it started: its process group on Unix, its process tree on Windows,
-/// where the open `child` handle keeps its id from being reused.
+/// The exit status once `child` exits, or `None` if it still runs at `deadline`.
+fn wait_until(
+  child: &mut std::process::Child,
+  deadline: Instant,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+  loop {
+    if let Some(status) = child.try_wait()? {
+      return Ok(Some(status));
+    }
+    if Instant::now() >= deadline {
+      return Ok(None);
+    }
+    #[expect(
+      clippy::disallowed_methods,
+      reason = "nothing signals the exit of a process that closed its output and keeps running"
+    )]
+    thread::sleep(Duration::from_millis(20));
+  }
+}
+
+/// Stops the unreaped host and what it started: its process group on Unix, its process tree on
+/// Windows. Every wait here has `STOP_LIMIT`.
 fn stop(child: &mut std::process::Child) {
+  let deadline = Instant::now() + STOP_LIMIT;
   let id = child.id().to_string();
   #[cfg(unix)]
-  let _ = Command::new("/bin/kill")
-    .args(["-s", "KILL", "--", &format!("-{id}")])
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .status();
+  let tree = {
+    let mut command = Command::new("/bin/kill");
+    command.args(["-s", "KILL", "--", &format!("-{id}")]);
+    Some(command)
+  };
   #[cfg(windows)]
-  if let Some(root) = std::env::var_os("SystemRoot") {
-    let _ = Command::new(Path::new(&root).join(r"System32\taskkill.exe"))
-      .args(["/F", "/T", "/PID", &id])
+  let tree = std::env::var_os("SystemRoot").map(|root| {
+    let mut command = Command::new(Path::new(&root).join(r"System32\taskkill.exe"));
+    command.args(["/F", "/T", "/PID", &id]);
+    command
+  });
+  if let Some(mut tree) = tree {
+    let stopper = tree
+      .stdin(Stdio::null())
       .stdout(Stdio::null())
       .stderr(Stdio::null())
-      .status();
+      .spawn();
+    if let Ok(mut stopper) = stopper
+      && !matches!(wait_until(&mut stopper, deadline), Ok(Some(_)))
+    {
+      let _ = stopper.kill();
+    }
   }
   let _ = child.kill();
-  let _ = child.wait();
+  let _ = wait_until(child, deadline);
 }
 
 #[cfg(unix)]
@@ -1265,8 +1284,9 @@ mod tests {
   #[test]
   fn what_a_host_started_is_stopped_with_it() {
     let pid_file = std::env::temp_dir().join(format!("hivex-host-{}", std::process::id()));
-    let script = format!("sleep 60 & echo $! > '{}'; exit 0", pid_file.display());
-    let error = run_within(&mut sh(&script), Duration::from_millis(200)).unwrap_err();
+    let mut command = sh("sleep 60 & echo $! > \"$1\"; exit 0");
+    command.arg("sh").arg(&pid_file);
+    let error = run_within(&mut command, Duration::from_millis(200)).unwrap_err();
     assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
     let pid = std::fs::read_to_string(&pid_file).unwrap();
     let _ = std::fs::remove_file(&pid_file);
