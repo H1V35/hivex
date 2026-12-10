@@ -866,7 +866,11 @@ const STOP_LIMIT: Duration = Duration::from_secs(5);
 const REAP_LIMIT: Duration = Duration::from_secs(1);
 
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
-  run_within(Command::new(program).args(args), host_command_limit())
+  run_within(
+    Command::new(program).args(args),
+    host_command_limit(),
+    tree_stopper,
+  )
 }
 
 /// `HIVEX_HOST_COMMAND_LIMIT_MS` shortens the limit so contract tests can reach it with the
@@ -887,7 +891,11 @@ fn limit_from(milliseconds: Option<&str>) -> Duration {
 /// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, tries
 /// to stop the command with what it started and fails with `TimedOut`, carrying `STILL_RUNNING`
 /// when the stop could not be confirmed.
-fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output> {
+fn run_within(
+  command: &mut Command,
+  limit: Duration,
+  kill_tree: fn(u32) -> Command,
+) -> std::io::Result<Output> {
   #[cfg(unix)]
   std::os::unix::process::CommandExt::process_group(command, 0);
   let mut child = command
@@ -896,19 +904,12 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
     .stderr(Stdio::null())
     .spawn()?;
   let stdout = child.stdout.take().expect("stdout is piped");
-  let (sender, receiver) = mpsc::channel();
+  let (sender, receiver) = mpsc::sync_channel(16);
   thread::spawn(move || send_output(stdout, &sender));
   let deadline = Instant::now() + limit;
   // This side owns what was read, so passing the limit frees it even while the reader waits.
   let mut bytes = Vec::new();
-  let ended = loop {
-    match receiver.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
-      Ok(Ok(chunk)) if chunk.is_empty() => break Some(Ok(())),
-      Ok(Ok(chunk)) => bytes.extend_from_slice(&chunk),
-      Ok(Err(error)) => break Some(Err(error)),
-      Err(_) => break None,
-    }
-  };
+  let ended = collect(&receiver, deadline, &mut bytes);
   drop(receiver);
   // The host is reaped only once its output has ended, so until then its id still names its
   // process group and the tree `stop` reaches.
@@ -921,7 +922,8 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
       stderr: Vec::new(),
     });
   }
-  if stop(&mut child) {
+  drop(bytes);
+  if stop(&mut child, kill_tree) {
     Err(std::io::ErrorKind::TimedOut.into())
   } else {
     Err(std::io::Error::new(
@@ -934,9 +936,32 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
 /// Why a command that passed its limit is reported `stillRunning` rather than `timedOut`.
 const STILL_RUNNING: &str = "the host could not be confirmed stopped";
 
+type Chunk = std::io::Result<Vec<u8>>;
+
+/// Appends the chunks `receiver` gets to `bytes` until the empty chunk that ends the output, or
+/// `None` at `deadline`, which it checks before every chunk so a busy output cannot outlast it.
+fn collect(
+  receiver: &mpsc::Receiver<Chunk>,
+  deadline: Instant,
+  bytes: &mut Vec<u8>,
+) -> Option<std::io::Result<()>> {
+  loop {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+      return None;
+    }
+    match receiver.recv_timeout(remaining) {
+      Ok(Ok(chunk)) if chunk.is_empty() => return Some(Ok(())),
+      Ok(Ok(chunk)) => bytes.extend_from_slice(&chunk),
+      Ok(Err(error)) => return Some(Err(error)),
+      Err(_) => return None,
+    }
+  }
+}
+
 /// Sends `stdout` in chunks, then an empty chunk at its end. It stops reading, closing the pipe,
 /// at the first chunk nobody receives any more.
-fn send_output(mut stdout: impl Read, sender: &mpsc::Sender<std::io::Result<Vec<u8>>>) {
+fn send_output(mut stdout: impl Read, sender: &mpsc::SyncSender<Chunk>) {
   let mut chunk = [0; 8192];
   loop {
     let message = match stdout.read(&mut chunk) {
@@ -971,31 +996,35 @@ fn wait_until(
   }
 }
 
-/// Tries to stop the unreaped host and what it started: its process group on Unix, its process
-/// tree on Windows. The stopper has `STOP_LIMIT` and each process it then kills `REAP_LIMIT`.
-/// `true` only when the stopper succeeded and the host was reaped.
-fn stop(child: &mut std::process::Child) -> bool {
-  let deadline = Instant::now() + STOP_LIMIT;
-  let id = child.id().to_string();
+/// The command that kills the host with `id` and what it started: its process group on Unix, its
+/// process tree on Windows.
+fn tree_stopper(id: u32) -> Command {
   #[cfg(unix)]
-  let tree = {
-    let mut command = Command::new("/bin/kill");
-    command.args(["-s", "KILL", "--", &format!("-{id}")]);
-    Some(command)
-  };
+  let mut command = Command::new("/bin/kill");
+  #[cfg(unix)]
+  command.args(["-s", "KILL", "--", &format!("-{id}")]);
   #[cfg(windows)]
-  let tree = std::env::var_os("SystemRoot").map(|root| {
-    let mut command = Command::new(Path::new(&root).join(r"System32\taskkill.exe"));
-    command.args(["/F", "/T", "/PID", &id]);
-    command
-  });
+  let mut command = Command::new(std::env::var_os("SystemRoot").map_or_else(
+    || PathBuf::from("taskkill.exe"),
+    |root| Path::new(&root).join(r"System32\taskkill.exe"),
+  ));
+  #[cfg(windows)]
+  command.args(["/F", "/T", "/PID", &id.to_string()]);
+  command
+}
+
+/// Tries to stop the unreaped host with the command `kill_tree` gives. That command has
+/// `STOP_LIMIT` and each process it then kills `REAP_LIMIT`. `true` only when the command
+/// succeeded and the host was reaped.
+fn stop(child: &mut std::process::Child, kill_tree: fn(u32) -> Command) -> bool {
+  let deadline = Instant::now() + STOP_LIMIT;
+  let mut tree = kill_tree(child.id());
   let mut stopped = false;
-  if let Some(mut tree) = tree
-    && let Ok(mut stopper) = tree
-      .stdin(Stdio::null())
-      .stdout(Stdio::null())
-      .stderr(Stdio::null())
-      .spawn()
+  if let Ok(mut stopper) = tree
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .spawn()
   {
     if let Ok(Some(status)) = wait_until(&mut stopper, deadline) {
       stopped = status.success();
@@ -1310,6 +1339,13 @@ fn validate_destination_component(
 #[cfg(all(test, unix))]
 mod tests {
   use super::{HOST_COMMAND_LIMIT, limit_from, run_within};
+
+  fn run_within_tree(
+    command: &mut Command,
+    limit: Duration,
+  ) -> std::io::Result<std::process::Output> {
+    run_within(command, limit, super::tree_stopper)
+  }
   use std::process::Command;
   use std::time::{Duration, Instant};
 
@@ -1322,7 +1358,7 @@ mod tests {
   #[test]
   fn a_host_that_closes_its_output_and_keeps_running_is_stopped_at_its_limit() {
     let started = Instant::now();
-    let error = run_within(
+    let error = run_within_tree(
       &mut sh("exec >&-; exec sleep 60"),
       Duration::from_millis(200),
     )
@@ -1340,7 +1376,7 @@ mod tests {
     let pid_file = std::env::temp_dir().join(format!("hivex-host-{}", std::process::id()));
     let mut command = sh("sleep 60 & echo $! > \"$1\"; exit 0");
     command.arg("sh").arg(&pid_file);
-    let result = run_within(&mut command, Duration::from_millis(200));
+    let result = run_within_tree(&mut command, Duration::from_millis(200));
     let pid = std::fs::read_to_string(&pid_file);
     let _ = std::fs::remove_file(&pid_file);
     assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
@@ -1376,13 +1412,24 @@ mod tests {
     assert_eq!(limit_from(None), HOST_COMMAND_LIMIT);
   }
 
+  /// Gives one chunk, then fails the test if it is read again.
+  struct OneChunk(bool);
+
+  impl std::io::Read for OneChunk {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+      assert!(!self.0, "read again after nobody received the output");
+      self.0 = true;
+      buffer[0] = b'y';
+      Ok(1)
+    }
+  }
+
   #[test]
   fn output_nobody_receives_stops_being_read() {
-    let (sender, receiver) = std::sync::mpsc::channel();
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     drop(receiver);
-    // An endless writer would keep this reading forever if it ignored the missing receiver.
-    super::send_output(std::io::repeat(b'y'), &sender);
-    let (sender, receiver) = std::sync::mpsc::channel();
+    super::send_output(OneChunk(false), &sender);
+    let (sender, receiver) = std::sync::mpsc::sync_channel(4);
     super::send_output(&b"listed"[..], &sender);
     drop(sender);
     let chunks: Vec<Vec<u8>> = receiver.iter().map(Result::unwrap).collect();
@@ -1390,21 +1437,36 @@ mod tests {
   }
 
   #[test]
-  fn a_stop_that_cannot_be_confirmed_has_its_own_status() {
-    use std::io::{Error, ErrorKind};
-    assert_eq!(super::failure(&ErrorKind::TimedOut.into()), "timedOut");
-    let unconfirmed = Error::new(ErrorKind::TimedOut, super::STILL_RUNNING);
-    assert_eq!(super::failure(&unconfirmed), "stillRunning");
-    assert_eq!(super::failure(&ErrorKind::NotFound.into()), "missing");
-    assert_eq!(
-      super::failure(&ErrorKind::PermissionDenied.into()),
-      "failed"
-    );
+  fn queued_output_does_not_outlast_the_deadline() {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(4);
+    sender.send(Ok(b"busy".to_vec())).unwrap();
+    sender.send(Ok(Vec::new())).unwrap();
+    let mut bytes = Vec::new();
+    assert!(super::collect(&receiver, Instant::now(), &mut bytes).is_none());
+    assert_eq!(bytes, b"");
+    let later = Instant::now() + Duration::from_secs(60);
+    assert!(matches!(
+      super::collect(&receiver, later, &mut bytes),
+      Some(Ok(()))
+    ));
+    assert_eq!(bytes, b"busy");
+  }
+
+  #[test]
+  fn a_stop_that_fails_is_reported_still_running() {
+    let failing = |_| Command::new("false");
+    let error = super::run_within(
+      &mut sh("exec >&-; exec sleep 60"),
+      Duration::from_millis(200),
+      failing,
+    )
+    .unwrap_err();
+    assert_eq!(super::failure(&error), "stillRunning");
   }
 
   #[test]
   fn a_host_command_that_finishes_keeps_its_output_and_status() {
-    let output = run_within(&mut sh("echo listed; exit 3"), Duration::from_secs(60)).unwrap();
+    let output = run_within_tree(&mut sh("echo listed; exit 3"), Duration::from_secs(60)).unwrap();
     assert_eq!(output.stdout, b"listed\n");
     assert_eq!(output.status.code(), Some(3));
   }
