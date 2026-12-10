@@ -6,7 +6,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -861,20 +862,27 @@ fn write_operation(operation: &FileOperation) -> std::io::Result<()> {
 
 /// A host CLI that never finishes would otherwise hold `init` or `update` with it.
 const HOST_COMMAND_LIMIT: Duration = Duration::from_secs(120);
-/// What stopping a host that passed its limit may take.
+/// What stopping a host that passed its limit may take, and then reaping each stopped process.
 const STOP_LIMIT: Duration = Duration::from_secs(5);
+const REAP_LIMIT: Duration = Duration::from_secs(1);
 
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
   run_within(Command::new(program).args(args), host_command_limit())
 }
 
-/// `HIVEX_HOST_COMMAND_LIMIT_MS` replaces the limit so contract tests can reach it with the
+/// `HIVEX_HOST_COMMAND_LIMIT_MS` shortens the limit so contract tests can reach it with the
 /// release executable (owner, 2026-12-10, #300).
 fn host_command_limit() -> Duration {
-  std::env::var("HIVEX_HOST_COMMAND_LIMIT_MS")
-    .ok()
+  limit_from(std::env::var("HIVEX_HOST_COMMAND_LIMIT_MS").ok().as_deref())
+}
+
+/// The override only shortens the limit; anything else leaves it at two minutes.
+fn limit_from(milliseconds: Option<&str>) -> Duration {
+  milliseconds
     .and_then(|value| value.parse().ok())
-    .map_or(HOST_COMMAND_LIMIT, Duration::from_millis)
+    .map_or(HOST_COMMAND_LIMIT, |value| {
+      Duration::from_millis(value).min(HOST_COMMAND_LIMIT)
+    })
 }
 
 /// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, stops
@@ -889,9 +897,10 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
     .spawn()?;
   let mut stdout = child.stdout.take().expect("stdout is piped");
   let (sender, receiver) = mpsc::channel();
+  let abandoned = Arc::new(AtomicBool::new(false));
+  let reader_abandoned = Arc::clone(&abandoned);
   thread::spawn(move || {
-    let mut bytes = Vec::new();
-    let _ = sender.send(stdout.read_to_end(&mut bytes).map(|_| bytes));
+    let _ = sender.send(read_output(&mut stdout, &reader_abandoned));
   });
   let deadline = Instant::now() + limit;
   // The host is reaped only once its output has ended, so until then its id still names its
@@ -905,8 +914,25 @@ fn run_within(command: &mut Command, limit: Duration) -> std::io::Result<Output>
       stderr: Vec::new(),
     });
   }
+  abandoned.store(true, Ordering::Relaxed);
   stop(&mut child);
   Err(std::io::ErrorKind::TimedOut.into())
+}
+
+/// Reads `stdout` to its end, or until the output is `abandoned`: then it closes the pipe, so a
+/// process that escaped `stop` and keeps writing does not grow HiveX's memory.
+fn read_output(stdout: &mut impl Read, abandoned: &AtomicBool) -> std::io::Result<Vec<u8>> {
+  let mut bytes = Vec::new();
+  let mut chunk = [0; 8192];
+  loop {
+    match stdout.read(&mut chunk) {
+      Ok(0) => return Ok(bytes),
+      Ok(_) if abandoned.load(Ordering::Relaxed) => return Ok(Vec::new()),
+      Ok(read) => bytes.extend_from_slice(&chunk[..read]),
+      Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+      Err(error) => return Err(error),
+    }
+  }
 }
 
 /// The exit status once `child` exits, or `None` if it still runs at `deadline`.
@@ -929,8 +955,8 @@ fn wait_until(
   }
 }
 
-/// Stops the unreaped host and what it started: its process group on Unix, its process tree on
-/// Windows. Every wait here has `STOP_LIMIT`.
+/// Tries to stop the unreaped host and what it started: its process group on Unix, its process
+/// tree on Windows. The stopper has `STOP_LIMIT` and each process it then kills `REAP_LIMIT`.
 fn stop(child: &mut std::process::Child) {
   let deadline = Instant::now() + STOP_LIMIT;
   let id = child.id().to_string();
@@ -956,10 +982,11 @@ fn stop(child: &mut std::process::Child) {
       && !matches!(wait_until(&mut stopper, deadline), Ok(Some(_)))
     {
       let _ = stopper.kill();
+      let _ = wait_until(&mut stopper, Instant::now() + REAP_LIMIT);
     }
   }
   let _ = child.kill();
-  let _ = wait_until(child, deadline);
+  let _ = wait_until(child, Instant::now() + REAP_LIMIT);
 }
 
 #[cfg(unix)]
@@ -1255,7 +1282,7 @@ fn validate_destination_component(
 
 #[cfg(all(test, unix))]
 mod tests {
-  use super::run_within;
+  use super::{HOST_COMMAND_LIMIT, limit_from, run_within};
   use std::process::Command;
   use std::time::{Duration, Instant};
 
@@ -1286,10 +1313,11 @@ mod tests {
     let pid_file = std::env::temp_dir().join(format!("hivex-host-{}", std::process::id()));
     let mut command = sh("sleep 60 & echo $! > \"$1\"; exit 0");
     command.arg("sh").arg(&pid_file);
-    let error = run_within(&mut command, Duration::from_millis(200)).unwrap_err();
-    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
-    let pid = std::fs::read_to_string(&pid_file).unwrap();
+    let result = run_within(&mut command, Duration::from_millis(200));
+    let pid = std::fs::read_to_string(&pid_file);
     let _ = std::fs::remove_file(&pid_file);
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    let pid = pid.unwrap();
     let started = Instant::now();
     // The stopped process may linger as a zombie until its new parent reaps it.
     while let Ok(state) = Command::new("ps")
@@ -1311,6 +1339,27 @@ mod tests {
       std::thread::sleep(Duration::from_millis(20));
     }
     panic!("ps did not run");
+  }
+
+  #[test]
+  fn the_override_only_shortens_the_limit() {
+    assert_eq!(limit_from(Some("2000")), Duration::from_secs(2));
+    assert_eq!(limit_from(Some("600000")), HOST_COMMAND_LIMIT);
+    assert_eq!(limit_from(Some("soon")), HOST_COMMAND_LIMIT);
+    assert_eq!(limit_from(None), HOST_COMMAND_LIMIT);
+  }
+
+  #[test]
+  fn an_abandoned_output_stops_growing() {
+    let abandoned = std::sync::atomic::AtomicBool::new(true);
+    let mut endless = std::io::repeat(b'y');
+    assert_eq!(super::read_output(&mut endless, &abandoned).unwrap(), b"");
+    abandoned.store(false, std::sync::atomic::Ordering::Relaxed);
+    let mut listing: &[u8] = b"listed";
+    assert_eq!(
+      super::read_output(&mut listing, &abandoned).unwrap(),
+      b"listed"
+    );
   }
 
   #[test]
