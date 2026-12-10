@@ -894,7 +894,7 @@ fn limit_from(milliseconds: Option<&str>) -> Duration {
 fn run_within(
   command: &mut Command,
   limit: Duration,
-  kill_tree: fn(u32) -> Command,
+  kill_tree: fn(u32) -> Option<Command>,
 ) -> std::io::Result<Output> {
   #[cfg(unix)]
   std::os::unix::process::CommandExt::process_group(command, 0);
@@ -997,34 +997,42 @@ fn wait_until(
 }
 
 /// The command that kills the host with `id` and what it started: its process group on Unix, its
-/// process tree on Windows.
-fn tree_stopper(id: u32) -> Command {
+/// process tree with the system's `taskkill` on Windows, which has none without `SystemRoot`.
+#[cfg_attr(
+  unix,
+  expect(
+    clippy::unnecessary_wraps,
+    reason = "Windows has no stopper without SystemRoot"
+  )
+)]
+fn tree_stopper(id: u32) -> Option<Command> {
   #[cfg(unix)]
-  let mut command = Command::new("/bin/kill");
-  #[cfg(unix)]
-  command.args(["-s", "KILL", "--", &format!("-{id}")]);
+  {
+    let mut command = Command::new("/bin/kill");
+    command.args(["-s", "KILL", "--", &format!("-{id}")]);
+    Some(command)
+  }
   #[cfg(windows)]
-  let mut command = Command::new(std::env::var_os("SystemRoot").map_or_else(
-    || PathBuf::from("taskkill.exe"),
-    |root| Path::new(&root).join(r"System32\taskkill.exe"),
-  ));
-  #[cfg(windows)]
-  command.args(["/F", "/T", "/PID", &id.to_string()]);
-  command
+  std::env::var_os("SystemRoot").map(|root| {
+    let mut command = Command::new(Path::new(&root).join(r"System32\taskkill.exe"));
+    command.args(["/F", "/T", "/PID", &id.to_string()]);
+    command
+  })
 }
 
 /// Tries to stop the unreaped host with the command `kill_tree` gives. That command has
-/// `STOP_LIMIT` and each process it then kills `REAP_LIMIT`. `true` only when the command
-/// succeeded and the host was reaped.
-fn stop(child: &mut std::process::Child, kill_tree: fn(u32) -> Command) -> bool {
+/// `STOP_LIMIT` and each process it then kills `REAP_LIMIT`. `true` only when there was a command,
+/// it succeeded and the host was reaped.
+fn stop(child: &mut std::process::Child, kill_tree: fn(u32) -> Option<Command>) -> bool {
   let deadline = Instant::now() + STOP_LIMIT;
-  let mut tree = kill_tree(child.id());
+  let tree = kill_tree(child.id());
   let mut stopped = false;
-  if let Ok(mut stopper) = tree
-    .stdin(Stdio::null())
-    .stdout(Stdio::null())
-    .stderr(Stdio::null())
-    .spawn()
+  if let Some(mut tree) = tree
+    && let Ok(mut stopper) = tree
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .spawn()
   {
     if let Ok(Some(status)) = wait_until(&mut stopper, deadline) {
       stopped = status.success();
@@ -1454,11 +1462,19 @@ mod tests {
 
   #[test]
   fn a_stop_that_fails_is_reported_still_running() {
-    let failing = |_| Command::new("false");
+    let failing = |_| Some(Command::new("false"));
     let error = super::run_within(
       &mut sh("exec >&-; exec sleep 60"),
       Duration::from_millis(200),
       failing,
+    )
+    .unwrap_err();
+    assert_eq!(super::failure(&error), "stillRunning");
+    let missing = |_| None;
+    let error = super::run_within(
+      &mut sh("exec >&-; exec sleep 60"),
+      Duration::from_millis(200),
+      missing,
     )
     .unwrap_err();
     assert_eq!(super::failure(&error), "stillRunning");
