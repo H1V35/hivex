@@ -16,3 +16,5 @@ Use these criteria for interface composition or a visual-reference comparison, i
 Use only criteria that expose a decision or defect; do not produce eight sections or a score for every change. These general criteria do not replace the project's decisions or its platform-specific guidance.
 
 Compare the same task with equivalent content, state and environment. Another screen can suggest a pattern, but is not a before/after of this one. Inspect the rendered result and motion when relevant; passing functional tests alone does not establish fidelity. Diagnose the cause of confusion before adding decoration or shrinking text, and distinguish intentional redesign from regression. A minimal interface still needs discoverable actions and clear states. Keep concrete findings and useful evidence, not a growing report for every iteration.
+
+Every change to what people see has captures from before and after it, of the same states with controlled data, never a test-pattern placeholder. The final set covers the light and dark appearances and the largest text size the product supports.

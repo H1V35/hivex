@@ -27,10 +27,14 @@ Then install and start the service with the runner's `svc.sh`. Restart it after 
 
 Give every run its own external resources, such as a per-run database branch named from the run ID, and clean them up; use no fixed ports or other shared mutable state. Concurrency groups per pull request or ref cancel superseded runs without serialising unrelated work.
 
+A cancelled job can leave processes running that hold the runner's locks. Pass the cancellation to every process each step started, and have each job end only the leftovers of an earlier job on its own runner, never another runner's, an agent's or the owner's processes.
+
+When agents share the runners' machine, its jobs and theirs follow the engineering guideline's [rule for a shared machine](../guidelines/engineering.md#shared-machine).
+
 ## Cap each runner's caches
 
-A persistent runner keeps what its jobs leave: checkouts and build output under `_work`, toolchains and package caches under its private `HOME`, and the setup actions' tool cache. Give each of those caches a cap by size or age, and enforce it while the runner is idle, for example from the runner's job-completed hook (`ACTIONS_RUNNER_HOOK_JOB_COMPLETED` in its `.env`). Trimming a cache only slows the next job that needs it.
+A persistent runner keeps what its jobs leave: checkouts and build output under `_work`, toolchains and package caches under its private `HOME`, and the setup actions' tool cache. Give each of those caches a cap by size or age, and enforce it while the runner is idle, for example from the runner's job-completed hook (`ACTIONS_RUNNER_HOOK_JOB_COMPLETED` in its `.env`). Trimming a cache only slows the next job that needs it. Keep a cache meant to outlive its job under the runner's private `HOME`, outside the checkout, which checkout cleans.
 
 ## Change the pool
 
-GitHub cannot rename a runner. To rename or retire one, wait until it is idle, then stop and uninstall its service and remove its registration with a removal token; register it again under the new name if needed. Verify that every runner is `online` with the expected labels, and that parallel jobs succeed using their private toolchains.
+GitHub cannot rename a runner. To rename or retire one, wait until it is idle, then stop and uninstall its service and remove its registration with a removal token; register it again under the new name if needed. Verify that every runner is `online` with the expected labels, and that parallel jobs succeed using their private toolchains. To stop execution, disable Actions or stop the runners' services; never route jobs back to hosted runners silently.

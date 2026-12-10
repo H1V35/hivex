@@ -9,7 +9,7 @@ Read the project's tracker/Git conventions, relevant issue and working state. Pr
 
 ## Triage
 
-Follow the project's guide or the [foundation triage guide](../hivex/assets/project/docs/guidelines/triage-labels.md). Recover relevant prior decisions, including why work was rejected, before reopening the question. Record durable reasons in their existing Markdown authority instead of another knowledge database.
+Follow the project's guide or the [foundation triage guide](../hivex/assets/project/docs/guidelines/triage-labels.md). Recover relevant prior decisions, including why work was rejected, before reopening the question. The decisions an issue's body records bind its work; when a newer owner requirement conflicts with one, surface the difference and update the issue. Record an owner's decision on its issue as a summary marked as not literal, and its durable reasons in their existing Markdown authority instead of another knowledge database; a later decision names the one it replaces.
 
 Use the [common label catalogue](assets/labels.json) when adopting or aligning labels. Preserve useful project areas and transfer issue classification before retiring aliases. `epic`, `research`, `prototype` and `decision` describe work independently of a skill; a generic task label can be retired once its useful meaning is retained. Readiness, participation, dependencies and risk are distinct; labels grant no permissions and select no model.
 
@@ -17,13 +17,13 @@ Use native blocking/sub-issue relationships when helpful. A label alone does not
 
 ## Publish and integrate
 
-Start a coherent branch from the current integration branch. Follow the project's commit format and language, with Conventional Commits as a useful default. Check the diff and applicable verification; link the PR to its issue and explain the resulting behavior, validation and material limits. The PR lists the decisions it applies, each in words with its document, line and the owner's date, under a heading in the tracker's language. That list covers every area the diff touches; a PR whose list leaves an area uncovered is not ready. Use structured arguments or a body file for multiline text and follow the project's draft convention.
+Start a coherent branch from the integration branch freshly fetched from the remote, never from a local copy or another pull request's branch; move work begun on a wrong base to a new worktree by cherry-picking its commits. Follow the project's commit format and language, with Conventional Commits as a useful default. Hooks always run, never skipped with `--no-verify`. Do not rebase, `reset --hard` or stash the whole tree with a bare `git stash`. Add files by name, and never commit debugging probes or local test files. Check the diff and applicable verification; link the PR to its issue and explain the resulting behavior, validation and material limits. The PR lists the decisions it applies, each in words with its document, line and the owner's date, under a heading in the tracker's language. That list covers every area the diff touches; a PR whose list leaves an area uncovered is not ready. Use structured arguments or a body file for multiline text and follow the project's draft convention.
 
 Follow CI to an actual result and confirm the independent review covers the revision being integrated under the project's engineering policy, checked the decision list's coverage and names in its verification the HiveX commands the reviewer ran in the session that reviewed that revision. Reuse valid verification. Resolve conflicts from both changes' intent and check affected behavior. Preserve shared history; avoid direct integration-branch pushes and force pushes.
 
 Verify the project's knowledge-before-merge requirements, using the [foundation policy](../hivex/assets/project/docs/guidelines/engineering.md#knowledge-before-merge) when establishing them. Review the current Markdown, explicit relationships and affected code together. A real source or implementation defect still blocks; historical graph coverage alone does not. Neither green CI nor a model label replaces that evidence.
 
-Merge when required checks/review pass and existing owner authorization covers it. Update the appropriate checkout safely after integration.
+Merge when the branch contains the current integration branch, CI passed on that combined state, required review passes, the integrator has read the diff and existing owner authorization covers it. A change that grants, consumes or narrows a permission, an edit to the project's record of authorizations that does so included, is shown to the owner explained in words and merges only with the owner's explicit approval of that head, even where the project delegates merges. Update the appropriate checkout safely after integration.
 
 ## Clean up completed work
 

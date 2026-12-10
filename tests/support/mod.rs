@@ -106,6 +106,10 @@ pub fn bounded(mut command: Command) -> Output {
       let _ = child.wait();
       panic!("CLI exceeded contract deadline: {command:?}");
     }
+    #[expect(
+      clippy::disallowed_methods,
+      reason = "polls the CLI's exit; the deadline above only bounds a failure"
+    )]
     std::thread::sleep(Duration::from_millis(5));
   };
   Output {
