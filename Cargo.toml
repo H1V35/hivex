@@ -21,7 +21,7 @@ icu_locale_core = "=2.4.0"
 icu_properties = "=2.4.0"
 # 2.2 accepts under-indented and tab-indented quoted continuations unless in strict mode,
 # which is stricter than 2.1 elsewhere; stay on 2.1 until metadata validation handles both.
-granit-parser = "=2.1.0"
+granit-parser = "=2.2.0"
 num-traits = "=0.2.19"
 pulldown-cmark = "=0.13.6"
 rusqlite = { version = "=0.43.0", features = ["bundled", "fallible_uint"] }
