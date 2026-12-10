@@ -155,7 +155,7 @@ Without configuration, HiveX selects Markdown under the project. Dependencies, G
 Patterns treat `/` as a separator: `*`, `?` and character classes never match it, while `**` spans directories. Version 0.18.0 moves to `globset` 0.4.22, which changes three things for patterns with brackets or nested alternates ([#288](https://github.com/H1V35/hivex/issues/288)):
 
 - A character class no longer matches `/`, negated ones included, so `docs/a[!x]b.md` stops selecting `docs/a/b.md`.
-- `[[:name:]]` names an ASCII POSIX class, such as `[[:alpha:]]` or `[[:digit:]]`. Another lowercase name between `[:` and `:]` now stands for a literal `[`: `docs/[[:bogus:]].md` selects `docs/[.md`, and `docs/[[:bogus:].md` leaves its class open, which makes `hivex.json` invalid. Review any pattern whose brackets contain `[:`.
+- `[[:name:]]` names an ASCII POSIX class, such as `[[:alpha:]]` or `[[:digit:]]`. An unknown name can change selection too: `docs/[[:bogus:]].md` now selects `docs/[.md`, and `docs/[[:bogus:].md` leaves its class open, which makes `hivex.json` invalid. Review any pattern whose brackets contain `[:`.
 - Alternates nested more than 100 deep make `hivex.json` invalid.
 
 Patterns without brackets or deeply nested alternates select the same files.
