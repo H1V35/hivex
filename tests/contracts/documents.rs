@@ -676,6 +676,10 @@ fn initialization_refuses_symlinks_and_conflicting_nested_ignores_atomically() {
   let output = (0..50)
     .find_map(|_| match command.output() {
       Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+        #[expect(
+          clippy::disallowed_methods,
+          reason = "nothing signals the end of the busy state; fifty tries only bound a failure"
+        )]
         std::thread::sleep(std::time::Duration::from_millis(20));
         None
       }

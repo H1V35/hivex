@@ -2,3 +2,7 @@ too-many-arguments-threshold = 4
 excessive-nesting-threshold = 5
 # The product name, written in documentation comments without backticks.
 doc-valid-idents = ["HiveX", ".."]
+# Tests wait for a signal or a condition, never a fixed time (docs/guidelines/rust-quality.md).
+disallowed-methods = [
+  { path = "std::thread::sleep", reason = "wait for a signal, or poll a condition with a deadline that only bounds a failure" },
+]
