@@ -257,6 +257,10 @@ fn discovery_exact_hashes_links_and_custom_layout() {
     json!({"archive":null}),
     json!({"archive":"docs/**"}),
     json!({"archive":["../outside.md"]}),
+    // globset rejects alternates nested more than 100 deep, and an unknown
+    // `[:name:]` stands for `[`, leaving this class open.
+    json!({"include":[format!("{}a{}", "{".repeat(101), "}".repeat(101))]}),
+    json!({"include":["docs/[[:bogus:].md"]}),
   ] {
     p.json("hivex.json", &config);
     assert_eq!(p.error(&["sources"])["error"]["code"], "INVALID_CONFIG");
@@ -394,6 +398,17 @@ fn glob_matrix_keeps_explicit_hidden_and_vendor_selection() {
     (
       json!({"include":["docs/[bc].*"]}),
       vec!["docs/b.md", "docs/c.markdown"],
+    ),
+    // No character class matches `/`, and `[[:name:]]` is a POSIX class (globset 0.4.22).
+    (json!({"include":["docs[!x]b.md"]}), vec![]),
+    (
+      json!({"include":["docs/[[:alpha:]].md"]}),
+      vec!["docs/b.md"],
+    ),
+    // Alternates nested 100 deep are the deepest accepted.
+    (
+      json!({"include":[format!("{}a{}.md", "{".repeat(100), "}".repeat(100))]}),
+      vec!["a.md"],
     ),
     (json!({"include":["!!a.md"]}), vec!["a.md"]),
     (
