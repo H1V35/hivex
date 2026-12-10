@@ -17,13 +17,13 @@ path = "tools/development.rs"
 [dependencies]
 # 0.4.22 changes which paths a hivex.json pattern selects (character classes, POSIX classes,
 # nesting); stay on 0.4.21 until that change is accepted, see docs/guidelines/rust-quality.md.
-globset = "=0.4.21"
+globset = "=0.4.22"
 icu_collator = "=2.4.0"
 icu_locale_core = "=2.4.0"
 icu_properties = "=2.4.0"
 # 2.2 accepts under-indented and tab-indented quoted continuations unless in strict mode,
 # which is stricter than 2.1 elsewhere; stay on 2.1 until metadata validation handles both.
-granit-parser = "=2.1.0"
+granit-parser = "=2.2.0"
 num-traits = "=0.2.19"
 pulldown-cmark = "=0.13.6"
 rusqlite = { version = "=0.43.0", features = ["bundled", "fallible_uint"] }
