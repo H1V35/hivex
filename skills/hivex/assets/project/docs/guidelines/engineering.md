@@ -35,6 +35,9 @@ Choose checks for value and risk. Prioritize critical flows, stable rules and de
 
 Test observable behavior at useful interfaces with independent expected results. Avoid tests that freeze internal helpers, arbitrary structure or the implementation's own calculation. Investigate failures against the intended behavior before deciding whether the code or the test needs correction.
 
+<a id="no-fixed-waits"></a>
+A test waits for what it needs, never for a fixed time. It waits for a signal from the code under test, or polls a condition nothing signals with a deadline that only bounds a failure, which it reports; behavior that depends on time runs on a clock the test advances. A check that something does not happen first brings the test to the point where it could have happened. A lint refuses pauses in tests, and a poll that keeps one says why where it lives.
+
 Make checkable rules checked. When a rule can be enforced by a lint, a test or a self-check in CI, prefer that gate to another guideline line, and run the self-checks of the project's own scripts in CI. Rules left to memory stop being applied.
 
 Run the relevant checks for the affected surfaces. Documentation and configuration need appropriate reference, format or behavior checks, not a test for every edit. Record what was actually verified and any material limits; do not turn unavailable or interrupted checks into passes.

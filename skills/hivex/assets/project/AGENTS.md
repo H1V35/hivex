@@ -10,6 +10,10 @@ Follow the [engineering guideline](docs/guidelines/engineering.md) for implement
 
 For issues, triage and pull requests, follow the [tracker procedure](docs/procedures/issue-tracker.md). Preserve decisions and authorizations already supplied by the owner.
 
+## Project specifics
+
+State the language of each kind of artifact: conversation with the owner, code with its identifiers and comments, branches, repository documentation, tracker text and commit messages. A change of language applies forward: historical artifacts are not translated.
+
 <!-- hivex:skills -->
 
 ## HiveX skills

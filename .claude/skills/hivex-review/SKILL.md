@@ -5,7 +5,7 @@ description: Independently review a change for intended scope, correctness and p
 
 # Review the actual change
 
-Establish the comparison base, reviewed revision and intended outcome from the issue or specification. For a branch review, inspect the diff from its merge base with the relevant integration revision. Read the surrounding code and affected authorities needed to assess behavior.
+Establish the comparison base, reviewed revision and intended outcome from the issue or specification. The decisions its body records bind: a change that derives one again or presents it as still open is a finding. For a branch review, inspect the diff from its merge base with the relevant integration revision. Read the surrounding code and affected authorities needed to assess behavior.
 
 Assess the change independently under the project's engineering policy and state any limit to that independence.
 
