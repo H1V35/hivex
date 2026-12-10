@@ -8,7 +8,7 @@ tags: [ci, security]
 
 # GitHub Actions execution
 
-Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions.
+Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions. This procedure moved from `self-hosted-runner.md` to the foundation's path on 2026-12-10, by the owner's decision ([#287](https://github.com/H1V35/hivex/issues/287)).
 
 Each platform job uses the Rust release, rustfmt and Clippy pinned by `rust-toolchain.toml`, which rustup installs on the runner. Cargo performs all checks; source verification does not require Bun or Node.js. A final `quality` job, which the `main` ruleset requires, passes only when every platform job passed. The committed Cargo lockfile remains frozen.
 
