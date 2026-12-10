@@ -3,10 +3,12 @@ use crate::error::{HiveXError, Result};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 // Managed rules stay last so earlier project rules cannot re-include their paths.
 const IGNORE_RULES: [&str; 2] = ["/.hivex/", "/.reviews/"];
@@ -857,12 +859,206 @@ fn write_operation(operation: &FileOperation) -> std::io::Result<()> {
   Ok(())
 }
 
+/// A host CLI that never finishes would otherwise hold `init` or `update` with it.
+const HOST_COMMAND_LIMIT: Duration = Duration::from_secs(120);
+/// What stopping a host that passed its limit may take, and then reaping each stopped process.
+const STOP_LIMIT: Duration = Duration::from_secs(5);
+const REAP_LIMIT: Duration = Duration::from_secs(1);
+
 fn run_quietly(program: &std::ffi::OsStr, args: &[&str]) -> std::io::Result<Output> {
-  Command::new(program)
-    .args(args)
+  #[cfg(unix)]
+  let kill_tree = |id| Some(kill_group(id));
+  #[cfg(windows)]
+  let kill_tree = system_taskkill;
+  run_within(
+    Command::new(program).args(args),
+    host_command_limit(),
+    kill_tree,
+  )
+}
+
+/// `HIVEX_HOST_COMMAND_LIMIT_MS` shortens the limit so contract tests can reach it with the
+/// release executable (owner, 2026-12-10, #300).
+fn host_command_limit() -> Duration {
+  limit_from(std::env::var("HIVEX_HOST_COMMAND_LIMIT_MS").ok().as_deref())
+}
+
+/// The override only shortens the limit; anything else leaves it at two minutes.
+fn limit_from(milliseconds: Option<&str>) -> Duration {
+  milliseconds
+    .and_then(|value| value.parse().ok())
+    .map_or(HOST_COMMAND_LIMIT, |value| {
+      Duration::from_millis(value).min(HOST_COMMAND_LIMIT)
+    })
+}
+
+/// Runs `command` until its output ends and it exits, for at most `limit` in all; past it, tries
+/// to stop the command with what it started and fails with `TimedOut`, carrying `STILL_RUNNING`
+/// when the stop could not be confirmed.
+fn run_within(
+  command: &mut Command,
+  limit: Duration,
+  kill_tree: fn(u32) -> Option<Command>,
+) -> std::io::Result<Output> {
+  #[cfg(unix)]
+  std::os::unix::process::CommandExt::process_group(command, 0);
+  let mut child = command
     .stdin(Stdio::null())
+    .stdout(Stdio::piped())
     .stderr(Stdio::null())
-    .output()
+    .spawn()?;
+  let stdout = child.stdout.take().expect("stdout is piped");
+  let (sender, receiver) = mpsc::sync_channel(16);
+  thread::spawn(move || send_output(stdout, &sender));
+  let deadline = Instant::now() + limit;
+  // This side owns what was read, so passing the limit frees it even while the reader waits.
+  let mut bytes = Vec::new();
+  let ended = collect(&receiver, deadline, &mut bytes);
+  drop(receiver);
+  // The host is reaped only once its output has ended, so until then its id still names its
+  // process group and the tree `stop` reaches.
+  if let Some(read) = ended
+    && let Some(status) = wait_until(&mut child, deadline)?
+  {
+    return read.map(|()| Output {
+      status,
+      stdout: bytes,
+      stderr: Vec::new(),
+    });
+  }
+  drop(bytes);
+  if stop(&mut child, kill_tree) {
+    Err(std::io::ErrorKind::TimedOut.into())
+  } else {
+    Err(std::io::Error::new(
+      std::io::ErrorKind::TimedOut,
+      STILL_RUNNING,
+    ))
+  }
+}
+
+/// Why a command that passed its limit is reported `stillRunning` rather than `timedOut`.
+const STILL_RUNNING: &str = "the host could not be confirmed stopped";
+
+type Chunk = std::io::Result<Vec<u8>>;
+
+/// Appends the chunks `receiver` gets to `bytes` until the empty chunk that ends the output, or
+/// `None` at `deadline`, which it checks before every chunk so a busy output cannot outlast it.
+fn collect(
+  receiver: &mpsc::Receiver<Chunk>,
+  deadline: Instant,
+  bytes: &mut Vec<u8>,
+) -> Option<std::io::Result<()>> {
+  loop {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+      return None;
+    }
+    match receiver.recv_timeout(remaining) {
+      Ok(Ok(chunk)) if chunk.is_empty() => return Some(Ok(())),
+      Ok(Ok(chunk)) => bytes.extend_from_slice(&chunk),
+      Ok(Err(error)) => return Some(Err(error)),
+      Err(_) => return None,
+    }
+  }
+}
+
+/// Sends `stdout` in chunks, then an empty chunk at its end. It stops reading, closing the pipe,
+/// at the first chunk nobody receives any more.
+fn send_output(mut stdout: impl Read, sender: &mpsc::SyncSender<Chunk>) {
+  let mut chunk = [0; 8192];
+  loop {
+    let message = match stdout.read(&mut chunk) {
+      Ok(read) => Ok(chunk[..read].to_vec()),
+      Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+      Err(error) => Err(error),
+    };
+    let last = !matches!(&message, Ok(bytes) if !bytes.is_empty());
+    if sender.send(message).is_err() || last {
+      return;
+    }
+  }
+}
+
+/// The exit status once `child` exits, or `None` if it still runs at `deadline`.
+fn wait_until(
+  child: &mut std::process::Child,
+  deadline: Instant,
+) -> std::io::Result<Option<std::process::ExitStatus>> {
+  loop {
+    if let Some(status) = child.try_wait()? {
+      return Ok(Some(status));
+    }
+    if Instant::now() >= deadline {
+      return Ok(None);
+    }
+    #[expect(
+      clippy::disallowed_methods,
+      reason = "nothing signals the exit of a process that closed its output and keeps running"
+    )]
+    thread::sleep(Duration::from_millis(20));
+  }
+}
+
+/// The command that kills the host with `id` and what it started, its process group.
+#[cfg(unix)]
+fn kill_group(id: u32) -> Command {
+  let mut command = Command::new("/bin/kill");
+  command.args(["-s", "KILL", "--", &format!("-{id}")]);
+  command
+}
+
+/// The command that kills the host with `id` and its process tree, through the system's own
+/// `taskkill`; there is none without an absolute `SystemRoot`.
+#[cfg(windows)]
+fn system_taskkill(id: u32) -> Option<Command> {
+  let mut command = Command::new(taskkill_path(std::env::var_os("SystemRoot"))?);
+  command.args(["/F", "/T", "/PID", &id.to_string()]);
+  Some(command)
+}
+
+#[cfg(windows)]
+fn taskkill_path(root: Option<std::ffi::OsString>) -> Option<PathBuf> {
+  let root = PathBuf::from(root?);
+  root
+    .is_absolute()
+    .then(|| root.join(r"System32\taskkill.exe"))
+}
+
+/// Tries to stop the unreaped host with the command `kill_tree` gives. That command has
+/// `STOP_LIMIT` and each process it then kills `REAP_LIMIT`. `true` only when there was a command,
+/// it succeeded and the host was reaped.
+fn stop(child: &mut std::process::Child, kill_tree: fn(u32) -> Option<Command>) -> bool {
+  let deadline = Instant::now() + STOP_LIMIT;
+  let tree = kill_tree(child.id());
+  let mut stopped = false;
+  if let Some(mut tree) = tree
+    && let Ok(mut stopper) = tree
+      .stdin(Stdio::null())
+      .stdout(Stdio::null())
+      .stderr(Stdio::null())
+      .spawn()
+  {
+    if let Ok(Some(status)) = wait_until(&mut stopper, deadline) {
+      stopped = status.success();
+    } else {
+      let _ = stopper.kill();
+      let _ = wait_until(&mut stopper, Instant::now() + REAP_LIMIT);
+    }
+  }
+  let _ = child.kill();
+  let reaped = matches!(wait_until(child, Instant::now() + REAP_LIMIT), Ok(Some(_)));
+  stopped && reaped
+}
+
+/// The plugin status for a host command that failed.
+fn failure(error: &std::io::Error) -> &'static str {
+  match error.kind() {
+    std::io::ErrorKind::NotFound => "missing",
+    std::io::ErrorKind::TimedOut if error.get_ref().is_some() => "stillRunning",
+    std::io::ErrorKind::TimedOut => "timedOut",
+    _ => "failed",
+  }
 }
 
 #[cfg(unix)]
@@ -884,13 +1080,13 @@ fn run_host(host: &str, args: &[&str]) -> std::io::Result<Output> {
   run_quietly(program.as_os_str(), args)
 }
 
-/// `None` once every step succeeded, otherwise `missing` without the host's CLI or `failed`.
+/// `None` once every step succeeded, otherwise the status of the first step that failed.
 fn run_steps(host: &str, steps: &[&[&str]]) -> Option<&'static str> {
   for args in steps {
     match run_host(host, args) {
       Ok(output) if output.status.success() => {}
-      Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Some("missing"),
-      _ => return Some("failed"),
+      Ok(_) => return Some("failed"),
+      Err(error) => return Some(failure(&error)),
     }
   }
   None
@@ -905,8 +1101,8 @@ fn install_status(host: &str, steps: &[&[&str]]) -> &'static str {
   match run_host(host, &["plugin", "list", "--json"]) {
     Ok(output) if output.status.success() && listed(&output) => "current",
     Ok(output) if output.status.success() => update_status(host, steps),
-    Err(error) if error.kind() == std::io::ErrorKind::NotFound => "missing",
-    _ => "failed",
+    Ok(_) => "failed",
+    Err(error) => failure(&error),
   }
 }
 
@@ -1151,4 +1347,164 @@ fn validate_destination_component(
     ));
   }
   Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+  use super::{HOST_COMMAND_LIMIT, limit_from, run_within};
+
+  fn run_within_tree(
+    command: &mut Command,
+    limit: Duration,
+  ) -> std::io::Result<std::process::Output> {
+    run_within(command, limit, |id| Some(super::kill_group(id)))
+  }
+  use std::process::Command;
+  use std::time::{Duration, Instant};
+
+  fn sh(script: &str) -> Command {
+    let mut command = Command::new("sh");
+    command.args(["-c", script]);
+    command
+  }
+
+  #[test]
+  fn a_host_that_closes_its_output_and_keeps_running_is_stopped_at_its_limit() {
+    let started = Instant::now();
+    let error = run_within_tree(
+      &mut sh("exec >&-; exec sleep 60"),
+      Duration::from_millis(200),
+    )
+    .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::TimedOut);
+    assert!(
+      started.elapsed() < Duration::from_secs(30),
+      "took {:?}",
+      started.elapsed()
+    );
+  }
+
+  #[test]
+  fn what_a_host_started_is_stopped_with_it() {
+    let pid_file = std::env::temp_dir().join(format!("hivex-host-{}", std::process::id()));
+    let mut command = sh("sleep 60 & echo $! > \"$1\"; exit 0");
+    command.arg("sh").arg(&pid_file);
+    let result = run_within_tree(&mut command, Duration::from_millis(200));
+    let pid = std::fs::read_to_string(&pid_file);
+    let _ = std::fs::remove_file(&pid_file);
+    assert_eq!(result.unwrap_err().kind(), std::io::ErrorKind::TimedOut);
+    let pid = pid.unwrap();
+    let started = Instant::now();
+    // The stopped process may linger as a zombie until its new parent reaps it.
+    while let Ok(state) = Command::new("ps")
+      .args(["-o", "stat=", "-p", pid.trim()])
+      .output()
+    {
+      let state = String::from_utf8_lossy(&state.stdout);
+      if state.trim().is_empty() || state.trim().starts_with('Z') {
+        return;
+      }
+      assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "{pid} still runs: {state}"
+      );
+      #[expect(
+        clippy::disallowed_methods,
+        reason = "polls the process state; the deadline above only bounds a failure"
+      )]
+      std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("ps did not run");
+  }
+
+  #[test]
+  fn the_override_only_shortens_the_limit() {
+    assert_eq!(limit_from(Some("2000")), Duration::from_secs(2));
+    assert_eq!(limit_from(Some("600000")), HOST_COMMAND_LIMIT);
+    assert_eq!(limit_from(Some("soon")), HOST_COMMAND_LIMIT);
+    assert_eq!(limit_from(None), HOST_COMMAND_LIMIT);
+  }
+
+  /// Gives one chunk, then fails the test if it is read again.
+  struct OneChunk(bool);
+
+  impl std::io::Read for OneChunk {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+      assert!(!self.0, "read again after nobody received the output");
+      self.0 = true;
+      buffer[0] = b'y';
+      Ok(1)
+    }
+  }
+
+  #[test]
+  fn output_nobody_receives_stops_being_read() {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+    drop(receiver);
+    super::send_output(OneChunk(false), &sender);
+    let (sender, receiver) = std::sync::mpsc::sync_channel(4);
+    super::send_output(&b"listed"[..], &sender);
+    drop(sender);
+    let chunks: Vec<Vec<u8>> = receiver.iter().map(Result::unwrap).collect();
+    assert_eq!(chunks, [b"listed".to_vec(), Vec::new()]);
+  }
+
+  #[test]
+  fn queued_output_does_not_outlast_the_deadline() {
+    let (sender, receiver) = std::sync::mpsc::sync_channel(4);
+    sender.send(Ok(b"busy".to_vec())).unwrap();
+    sender.send(Ok(Vec::new())).unwrap();
+    let mut bytes = Vec::new();
+    assert!(super::collect(&receiver, Instant::now(), &mut bytes).is_none());
+    assert_eq!(bytes, b"");
+    let later = Instant::now() + Duration::from_secs(60);
+    assert!(matches!(
+      super::collect(&receiver, later, &mut bytes),
+      Some(Ok(()))
+    ));
+    assert_eq!(bytes, b"busy");
+  }
+
+  #[test]
+  fn a_stop_that_fails_is_reported_still_running() {
+    let failing = |_| Some(Command::new("false"));
+    let error = super::run_within(
+      &mut sh("exec >&-; exec sleep 60"),
+      Duration::from_millis(200),
+      failing,
+    )
+    .unwrap_err();
+    assert_eq!(super::failure(&error), "stillRunning");
+    let missing = |_| None;
+    let error = super::run_within(
+      &mut sh("exec >&-; exec sleep 60"),
+      Duration::from_millis(200),
+      missing,
+    )
+    .unwrap_err();
+    assert_eq!(super::failure(&error), "stillRunning");
+  }
+
+  #[test]
+  fn a_host_command_that_finishes_keeps_its_output_and_status() {
+    let output = run_within_tree(&mut sh("echo listed; exit 3"), Duration::from_secs(60)).unwrap();
+    assert_eq!(output.stdout, b"listed\n");
+    assert_eq!(output.status.code(), Some(3));
+  }
+}
+
+#[cfg(all(test, windows))]
+mod windows_tests {
+  use std::path::PathBuf;
+
+  #[test]
+  fn only_an_absolute_system_root_gives_taskkill() {
+    assert_eq!(
+      super::taskkill_path(Some(r"C:\Windows".into())),
+      Some(PathBuf::from(r"C:\Windows\System32\taskkill.exe"))
+    );
+    assert_eq!(super::taskkill_path(Some("Windows".into())), None);
+    assert_eq!(super::taskkill_path(Some("".into())), None);
+    assert_eq!(super::taskkill_path(None), None);
+  }
 }

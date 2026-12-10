@@ -320,6 +320,31 @@ fn fake_host(bin: &Path, name: &str, listing: &str, code: u8) {
   .unwrap();
 }
 
+/// A stand-in host CLI that records its arguments, closes its output and never finishes.
+fn hanging_host(bin: &Path, name: &str) {
+  let log = bin.join("calls.log");
+  #[cfg(unix)]
+  {
+    use std::os::unix::fs::PermissionsExt;
+    let script = bin.join(name);
+    let body = format!(
+      "#!/bin/sh\necho \"{name} $*\" >> '{}'\nexec >&-\nexec /bin/sleep 60\n",
+      log.display()
+    );
+    fs::write(&script, body).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+  }
+  #[cfg(windows)]
+  fs::write(
+    bin.join(format!("{name}.cmd")),
+    format!(
+      "@echo {name} %*>>\"{}\"\r\n@\"%SystemRoot%\\System32\\ping.exe\" -n 61 127.0.0.1 >nul\r\n",
+      log.display()
+    ),
+  )
+  .unwrap();
+}
+
 /// Run `command` with the stand-in hosts in `bin` and return its plugin report and their calls.
 fn with_hosts(p: &Project, bin: &Project, command: &str) -> (Value, Vec<String>) {
   let _ = fs::remove_file(bin.path("calls.log"));
@@ -636,4 +661,50 @@ fn projects_without_inventory_keep_their_own_hivex_named_skills() {
     fs::read_to_string(p.path(".agents/skills/hivex-custom/SKILL.md")).unwrap(),
     "# Mine\n"
   );
+}
+
+#[test]
+fn a_host_that_does_not_finish_is_stopped_and_the_other_still_runs() {
+  let p = Project::new();
+  let bin = Project::new();
+  hanging_host(&bin.root, "claude");
+  fake_host(
+    &bin.root,
+    "codex",
+    r#"{"installed":[{"id":"ponytail@ponytail"}]}"#,
+    0,
+  );
+  let expected = json!([
+    {"host":"claude","plugin":"ponytail","status":"timedOut"},
+    {"host":"codex","plugin":"ponytail","status":"current"}
+  ]);
+  for (command, calls) in [
+    (
+      "init",
+      ["claude plugin list --json", "codex plugin list --json"].as_slice(),
+    ),
+    (
+      "update",
+      [
+        "claude plugin marketplace add DietrichGebert/ponytail",
+        "codex plugin marketplace add DietrichGebert/ponytail",
+        "codex plugin marketplace upgrade ponytail",
+        "codex plugin add ponytail@ponytail",
+      ]
+      .as_slice(),
+    ),
+  ] {
+    let _ = fs::remove_file(bin.path("calls.log"));
+    let mut process = p.command(&[command]);
+    process
+      .env("PATH", &bin.root)
+      .env("HIVEX_HOST_COMMAND_LIMIT_MS", "2000");
+    let output = bounded(process);
+    assert!(output.status.success());
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["plugins"], expected);
+    let logged = fs::read_to_string(bin.path("calls.log")).unwrap();
+    assert_eq!(logged.lines().map(str::trim).collect::<Vec<_>>(), calls);
+  }
+  assert!(p.path("hivex.json").is_file());
 }
