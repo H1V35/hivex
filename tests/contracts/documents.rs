@@ -257,8 +257,10 @@ fn discovery_exact_hashes_links_and_custom_layout() {
     json!({"archive":null}),
     json!({"archive":"docs/**"}),
     json!({"archive":["../outside.md"]}),
-    // globset rejects alternates nested more than 100 deep.
+    // globset rejects alternates nested more than 100 deep, and an unknown
+    // `[:name:]` stands for `[`, leaving this class open.
     json!({"include":[format!("{}a{}", "{".repeat(101), "}".repeat(101))]}),
+    json!({"include":["docs/[[:bogus:].md"]}),
   ] {
     p.json("hivex.json", &config);
     assert_eq!(p.error(&["sources"])["error"]["code"], "INVALID_CONFIG");
