@@ -2,7 +2,7 @@ use granit_parser::{
   Event as YamlEvent, Options as YamlOptions, Parser as YamlParser, ScalarStyle, Tag,
 };
 use num_traits::ToPrimitive;
-use pulldown_cmark::{Event, Options, Parser, Tag as MarkdownTag};
+use pulldown_cmark::{Event, Options, Parser, Tag as MarkdownTag, TagEnd};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -426,6 +426,67 @@ pub fn markdown_references(text: &str) -> impl Iterator<Item = (String, usize)> 
       let line = lines.peek().map_or(1, |(line, _)| line + 1);
       Some((dest_url.into_string(), line))
     })
+}
+
+/// The mark beside an accepted rule the code does not meet yet (#307).
+const PENDING_MARK: &str = "Decided, pending implementation";
+/// Stands in the collected prose for the start of a link.
+const LINK_START: char = '\u{2}';
+
+/// The line of each pending-implementation mark in prose that ` in ` and a link do not follow.
+pub fn malformed_pending_marks(text: &str) -> Vec<usize> {
+  let body = frontmatter(text).map_or(text, |front| front.body);
+  let offset = text.len() - body.len();
+  let mut lines = Vec::new();
+  // The current block's inline prose and, for each text run, where it starts in prose and source.
+  let mut prose = String::new();
+  let mut runs = Vec::new();
+  let mut code_block = false;
+  for (event, range) in Parser::new_ext(body, markdown_options()).into_offset_iter() {
+    match event {
+      Event::Text(content) if !code_block => {
+        runs.push((prose.len(), offset + range.start));
+        prose.push_str(&content);
+      }
+      Event::SoftBreak | Event::HardBreak => prose.push(' '),
+      Event::Start(MarkdownTag::Link { .. }) => prose.push(LINK_START),
+      Event::Start(MarkdownTag::Emphasis | MarkdownTag::Strong | MarkdownTag::Strikethrough)
+      | Event::End(TagEnd::Link | TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {}
+      Event::Start(_) | Event::End(_) => {
+        code_block = matches!(event, Event::Start(MarkdownTag::CodeBlock(_)));
+        pending_mark_lines(text, &prose, &runs, &mut lines);
+        prose.clear();
+        runs.clear();
+      }
+      // Code spans, HTML and code-block text break the mark rather than complete it.
+      _ => prose.push('\u{1}'),
+    }
+  }
+  pending_mark_lines(text, &prose, &runs, &mut lines);
+  lines
+}
+
+fn pending_mark_lines(text: &str, prose: &str, runs: &[(usize, usize)], lines: &mut Vec<usize>) {
+  for (position, _) in prose.match_indices(PENDING_MARK) {
+    let rest = &prose[position + PENDING_MARK.len()..];
+    if rest
+      .strip_prefix(" in ")
+      .is_some_and(|rest| rest.starts_with(LINK_START))
+    {
+      continue;
+    }
+    let (run, source) = runs
+      .iter()
+      .rev()
+      .find(|(run, _)| *run <= position)
+      .copied()
+      .unwrap_or_default();
+    let start = source + position - run;
+    let line = raw_line_ranges(text)
+      .take_while(|line| line.end <= start && line.start != line.end)
+      .count();
+    lines.push(line + 1);
+  }
 }
 
 pub fn describe(path: &str, content: &str) -> MarkdownDescription {

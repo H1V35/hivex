@@ -2,7 +2,7 @@
 title: "HiveX guide"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-10
+updated_at: 2026-12-14
 tags: [cli, retrieval, adoption]
 ---
 
@@ -15,15 +15,15 @@ HiveX is an AI-first CLI for agents and people. The principal agent reasons and 
 HiveX is one executable with the six skills, the project foundation and the language templates built in; it needs no Node.js, Bun, npm, model credentials or Codex process. Each release `vX.Y.Z` on [GitHub Releases](https://github.com/H1V35/hivex/releases) provides prebuilt archives for macOS, Linux and Windows: `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`. Each archive, `hivex-vX.Y.Z-<target>.tar.gz` (`.zip` on Windows), contains the executable, `LICENSE` and `THIRD-PARTY-NOTICES.txt`, and has a `.sha256` checksum file beside it. Download yours from the Releases page or with the GitHub CLI, check it and put `hivex` (`hivex.exe` on Windows) on your `PATH`:
 
 ```sh
-gh release download v0.18.4 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
-shasum -a 256 -c hivex-v0.18.4-aarch64-apple-darwin.tar.gz.sha256
-tar -xzf hivex-v0.18.4-aarch64-apple-darwin.tar.gz
+gh release download v0.19.0 --repo H1V35/hivex --pattern "*aarch64-apple-darwin.tar.gz*"
+shasum -a 256 -c hivex-v0.19.0-aarch64-apple-darwin.tar.gz.sha256
+tar -xzf hivex-v0.19.0-aarch64-apple-darwin.tar.gz
 ```
 
 The macOS executables are not notarized, and a browser download is quarantined; remove that attribute with `xattr -d com.apple.quarantine hivex` after checking the archive, or download with `gh` or Cargo instead. Alternatively, build and install a release with Cargo. Cargo compiles with the toolchain rustup selects where the command runs, not with the tag's `rust-toolchain.toml`, and HiveX declares no minimum Rust version, so name the release that file pins with `+<release>`, as below for this tag; rustup installs it if it is missing, unless its automatic installation is disabled, in which case run `rustup toolchain install <release>` first. `--force` replaces an installed version:
 
 ```sh
-cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.18.4 --locked hivex --bin hivex --force
+cargo +1.100.0 install --git https://github.com/H1V35/hivex --tag v0.19.0 --locked hivex --bin hivex --force
 ```
 
 Then run `hivex init` in the project root. Versions up to 0.11.1 were installed from the npm package `@h1v35/hivex`, now deprecated; existing projects [migrate from npm](#migrate-from-npm).
@@ -34,7 +34,7 @@ Then run `hivex init` in the project root. Versions up to 0.11.1 were installed 
 
 ```json
 {
-  "version": "0.18.4",
+  "version": "0.19.0",
   "include": ["docs/**/*.md"]
 }
 ```
@@ -215,7 +215,7 @@ The [authored relationship contract v1](../skills/hivex/references/markdown.md#m
 
 ## Validate structure
 
-`check` validates outer metadata for all selected Markdown under any `docs/` directory, including nested docs, templates and archived wrappers. It validates body references and formal relationships in ordinary selected sources, including Markdown outside `docs/`. Repeated `--source <document>` restricts the checked authorities/callers and includes a historical body when selected; `--historical` includes all selected historical bodies explicitly. The default checks archived wrapper metadata without reopening frozen body conventions. Historical targets can be validated without adding their declarations to the ordinary backlog. Checks reuse the relationship parser and target/anchor resolver, plus source-coordinate Markdown links; external (including protocol-relative) and non-Markdown links remain outside this scope. Ordinary local links may contain a query, which is ignored when resolving their path/fragment; formal relationship targets retain their stricter query-free grammar. Missing or excluded Markdown targets, escapes and missing/ambiguous anchors are findings. An anchor ID that a document gives to more than one section is also a finding in that document, on the line of each later occurrence (owner, 2026-12-01, [#279](https://github.com/H1V35/hivex/issues/279)). Reserved `## Relationships` blocks must follow the shared grammar; rename a domain section with that heading while preserving its old anchor.
+`check` validates outer metadata for all selected Markdown under any `docs/` directory, including nested docs, templates and archived wrappers. It validates body references and formal relationships in ordinary selected sources, including Markdown outside `docs/`. Repeated `--source <document>` restricts the checked authorities/callers and includes a historical body when selected; `--historical` includes all selected historical bodies explicitly. The default checks archived wrapper metadata without reopening frozen body conventions. Historical targets can be validated without adding their declarations to the ordinary backlog. Checks reuse the relationship parser and target/anchor resolver, plus source-coordinate Markdown links; external (including protocol-relative) and non-Markdown links remain outside this scope. Ordinary local links may contain a query, which is ignored when resolving their path/fragment; formal relationship targets retain their stricter query-free grammar. Missing or excluded Markdown targets, escapes and missing/ambiguous anchors are findings. An anchor ID that a document gives to more than one section is also a finding in that document, on the line of each later occurrence (owner, 2026-12-01, [#279](https://github.com/H1V35/hivex/issues/279)). Reserved `## Relationships` blocks must follow the shared grammar; rename a domain section with that heading while preserving its old anchor. A [pending-implementation mark](../skills/hivex/assets/project/docs/adr/README.md#mark-a-rule-pending-implementation) in prose that ` in ` and a link do not follow is an `INVALID_PENDING_MARK` finding on its line; code and fenced blocks are not prose.
 
 Metadata uses the [shared convention](../skills/hivex/references/markdown.md#document-dates): the eight allowed fields, their order, required fields, YAML types, exact states, real calendar dates and nonempty distinct lowercase kebab-case tags. Only the outer header is parsed; inner historical metadata stays original. Outer YAML is limited to 65536 bytes. `INVALID_METADATA` findings identify the source version, line, column and field when known. The checker validates `source` as nonempty text; it does not fetch that reference or certify its provenance. Dates are checked as calendar dates, without inferring Git history or changes. Legacy sources remain readable through `search` and `read` while their headers are migrated. A Relationships block is never required.
 

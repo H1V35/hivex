@@ -2,7 +2,7 @@
 title: "Architectural and domain decisions"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-10-02
+updated_at: 2026-12-14
 tags: [adr, documentation]
 ---
 
@@ -41,3 +41,7 @@ Use optional `implementation` metadata when a decision describes executable cons
 For example, an accepted target architecture can have `implementation: not-started` and still require an implementation GO. An implemented feature may remain unverified. Verification belongs in the body with its evidence, revision and scope; it is not another implementation literal. Omit the field for indexes, glossaries and documentary guidance where it adds no meaning. Missing state or evidence remains unknown, not an inferred acceptance or completion. Normalize legacy `delivery` during adoption without dropping its qualifications or verification evidence.
 
 Maintain the decision, applicable relationships, implementation scope and verification evidence alongside the code change. Review them together before integration to prevent stale intent, invented rules and contradictory implementation. Preserve prior decisions and evidence when scope changes.
+
+### Mark a rule pending implementation
+
+`implementation` describes a whole document. An accepted rule inside a document whose code does not meet it yet carries, beside the decision's words and date, the mark `Decided, pending implementation in [#N](link).`, linking the issue or pull request that delivers it. The pull request that implements the rule removes the mark in the same change, as it would set `implementation: implemented`; a partial delivery keeps the mark on what remains. Like a state literal, the mark is exact and English in every project, so tools find it. `hivex check` reports a mark that ` in ` and a link do not follow, and a search for `Decided, pending implementation` lists the marks, so a review can find those the code already meets. The mark records acceptance without implementation and grants no permission.

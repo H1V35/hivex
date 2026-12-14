@@ -298,3 +298,34 @@ fn metadata_findings_are_located_bounded_and_snapshot_paginated() {
     "Outer metadata exceeds 65536 bytes"
   );
 }
+
+#[test]
+fn pending_implementation_marks_name_the_change_that_delivers_them() {
+  let p = Project::new();
+  p.write(
+    "a.md",
+    "---\ntitle: A\n---\n# A\nA rule (owner, 2026-12-14). Decided, pending\nimplementation in [#7](https://example.test/7).\n\n`Decided, pending implementation` is the mark.\n\n```md\nDecided, pending implementation.\n```\n",
+  );
+  assert_eq!(p.ok(&["check"])["status"], "ready");
+  p.write(
+    "a.md",
+    "# A\nOne. Decided, pending implementation.\n\n- Two. Decided, pending implementation in the API ([#7](https://example.test/7)).\n",
+  );
+  let (code, result) = report(&p, &["check"]);
+  assert_eq!(code, 1);
+  let findings: Vec<_> = result["findings"]
+    .as_array()
+    .unwrap()
+    .iter()
+    .map(|finding| {
+      (
+        finding["code"].as_str().unwrap(),
+        finding["line"].as_u64().unwrap(),
+      )
+    })
+    .collect();
+  assert_eq!(
+    findings,
+    [("INVALID_PENDING_MARK", 2), ("INVALID_PENDING_MARK", 4)]
+  );
+}

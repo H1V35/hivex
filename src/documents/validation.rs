@@ -1,4 +1,4 @@
-use super::markdown::{is_markdown_path, markdown_references};
+use super::markdown::{is_markdown_path, malformed_pending_marks, markdown_references};
 use super::metadata;
 use super::navigation::{Direction, Resolver};
 use super::relations::{ambiguous_anchor, anchors, duplicates};
@@ -59,6 +59,7 @@ pub fn validate_sources(
       let declarations = resolver.relations(&source.id, Direction::Outgoing).err();
       let position = result.findings.len();
       duplicate_anchors(source, &mut result.findings);
+      pending_marks(source, &mut result.findings);
       let links = result.findings.len();
       references += check_references(&mut resolver, source, &mut result.findings)?;
       if references > MAX_REFERENCES {
@@ -113,6 +114,15 @@ fn duplicate_anchors(source: &Document, findings: &mut Vec<Value>) {
       json!({"document":source.id,"version":source.hash,"line":anchor.line_start,
       "code":error.code,"message":error.message,"details":error.details}),
     );
+  }
+}
+
+/// Append a finding for each pending-implementation mark without its delivering link (#307).
+fn pending_marks(source: &Document, findings: &mut Vec<Value>) {
+  for line in malformed_pending_marks(&source.text) {
+    findings.push(json!({"document":source.id,"version":source.hash,"line":line,
+      "code":"INVALID_PENDING_MARK",
+      "message":"A pending-implementation mark continues with ` in ` and a link to the issue or pull request that delivers it"}));
   }
 }
 
