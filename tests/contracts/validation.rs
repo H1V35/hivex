@@ -309,7 +309,7 @@ fn pending_implementation_marks_name_the_change_that_delivers_them() {
   assert_eq!(p.ok(&["check"])["status"], "ready");
   p.write(
     "a.md",
-    "# A\nOne. Decided, pending implementation.\n\n- Two. Decided, pending implementation in the API ([#7](https://example.test/7)).\n",
+    "# A\nOne. Decided, pending implementation.\n\n- Two. Decided, pending implementation in the API ([#7](https://example.test/7)).\n- Three. Decided, pending implementation in [#7]().\n",
   );
   let (code, result) = report(&p, &["check"]);
   assert_eq!(code, 1);
@@ -326,6 +326,10 @@ fn pending_implementation_marks_name_the_change_that_delivers_them() {
     .collect();
   assert_eq!(
     findings,
-    [("INVALID_PENDING_MARK", 2), ("INVALID_PENDING_MARK", 4)]
+    [
+      ("INVALID_PENDING_MARK", 2),
+      ("INVALID_PENDING_MARK", 4),
+      ("INVALID_PENDING_MARK", 5)
+    ]
   );
 }

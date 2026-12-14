@@ -437,7 +437,7 @@ const LINK_START: char = '\u{2}';
 pub fn malformed_pending_marks(text: &str) -> Vec<usize> {
   let body = frontmatter(text).map_or(text, |front| front.body);
   let offset = text.len() - body.len();
-  let mut lines = Vec::new();
+  let mut starts = Vec::new();
   // The current block's inline prose and, for each text run, where it starts in prose and source.
   let mut prose = String::new();
   let mut runs = Vec::new();
@@ -449,24 +449,40 @@ pub fn malformed_pending_marks(text: &str) -> Vec<usize> {
         prose.push_str(&content);
       }
       Event::SoftBreak | Event::HardBreak => prose.push(' '),
-      Event::Start(MarkdownTag::Link { .. }) => prose.push(LINK_START),
+      Event::Start(MarkdownTag::Link { dest_url, .. }) if !dest_url.is_empty() => {
+        prose.push(LINK_START);
+      }
       Event::Start(MarkdownTag::Emphasis | MarkdownTag::Strong | MarkdownTag::Strikethrough)
       | Event::End(TagEnd::Link | TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {}
       Event::Start(_) | Event::End(_) => {
         code_block = matches!(event, Event::Start(MarkdownTag::CodeBlock(_)));
-        pending_mark_lines(text, &prose, &runs, &mut lines);
+        malformed_mark_starts(&prose, &runs, &mut starts);
         prose.clear();
         runs.clear();
       }
-      // Code spans, HTML and code-block text break the mark rather than complete it.
+      // Code spans, HTML, code-block text and empty links break the mark rather than complete it.
       _ => prose.push('\u{1}'),
     }
   }
-  pending_mark_lines(text, &prose, &runs, &mut lines);
-  lines
+  malformed_mark_starts(&prose, &runs, &mut starts);
+  // Marks come in source order, so one pass over the lines locates them all.
+  let mut lines = raw_line_ranges(text).enumerate().peekable();
+  starts
+    .into_iter()
+    .map(|start| {
+      while lines
+        .peek()
+        .is_some_and(|(_, line)| line.end <= start && line.start != line.end)
+      {
+        lines.next();
+      }
+      lines.peek().map_or(1, |(line, _)| line + 1)
+    })
+    .collect()
 }
 
-fn pending_mark_lines(text: &str, prose: &str, runs: &[(usize, usize)], lines: &mut Vec<usize>) {
+/// Append the source offset of each mark in `prose` that ` in ` and a link do not follow.
+fn malformed_mark_starts(prose: &str, runs: &[(usize, usize)], starts: &mut Vec<usize>) {
   for (position, _) in prose.match_indices(PENDING_MARK) {
     let rest = &prose[position + PENDING_MARK.len()..];
     if rest
@@ -475,17 +491,9 @@ fn pending_mark_lines(text: &str, prose: &str, runs: &[(usize, usize)], lines: &
     {
       continue;
     }
-    let (run, source) = runs
-      .iter()
-      .rev()
-      .find(|(run, _)| *run <= position)
-      .copied()
-      .unwrap_or_default();
-    let start = source + position - run;
-    let line = raw_line_ranges(text)
-      .take_while(|line| line.end <= start && line.start != line.end)
-      .count();
-    lines.push(line + 1);
+    // The mark is plain text, so it starts inside the last text run that starts before it.
+    let (run, source) = runs[runs.partition_point(|(run, _)| *run <= position) - 1];
+    starts.push(source + position - run);
   }
 }
 
