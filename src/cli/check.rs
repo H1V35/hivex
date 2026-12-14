@@ -54,7 +54,7 @@ pub fn command(args: &[String]) -> Result<Value> {
         "checkedReferenceDocuments": validation.checked_references,
         "totalFindings": total,
         "warnings": project.warnings,
-        "scope": "outer metadata under docs, authored relation syntax and selected local Markdown references; historical bodies require explicit selection; no semantic certification",
+        "scope": "outer metadata under docs, authored relation syntax, pending-implementation marks and selected local Markdown references; historical bodies require explicit selection; no semantic certification",
         "findings": findings,
         "continuation": cursor.next(start + findings.len(), total),
       })
