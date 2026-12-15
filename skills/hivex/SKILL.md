@@ -31,7 +31,7 @@ Every wait an agent makes, on a command, a signal, a file, a process or a shared
 
 ## Read only what the task needs
 
-An agent rereads its whole context at every step, so what it reads costs again until its session ends. Locate code with read-only helpers that return where it is, as files and line ranges, and what each range holds; then read those exact ranges yourself before relying on them, never whole files. Send long output, such as a build, a test run or a review, to a file and read only its failures or its verdict. Keep working notes short, with the current state, the task and the decisions in force at the top and the history in a separate file read by ranges. For sources, orient with `search --locate` and recheck what you already read with `read --if-changed`, as above.
+An agent rereads its whole context at every step, so what it reads costs again until its session ends. Locate code with a search that returns lines or, where the harness allows, with read-only helpers that return where it is, as files and line ranges, and what each range holds; then read those exact ranges yourself before relying on them, never whole files. Send long output, such as a build, a test run or a review, to a file and read from it only what the task needs, such as a build's failures or a review's verdict, findings, verification and limits. Keep working notes short, with the current state, the task and the decisions in force at the top and the history in a separate file read by ranges. For sources, orient with `search --locate` and recheck what you already read with `read --if-changed`, as above.
 
 ## Maintain the Markdown base
 
