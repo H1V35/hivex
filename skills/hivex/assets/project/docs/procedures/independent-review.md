@@ -2,7 +2,7 @@
 title: "Independent review"
 status: draft
 created_at: 2026-10-03
-updated_at: 2026-12-09
+updated_at: 2026-12-15
 tags: [workflow, review, agents]
 ---
 
@@ -126,6 +126,10 @@ jq '.structured_output' "$OUT/$SHA.claude.json" > "$OUT/$SHA.json"
 cp "$OUT/$PREV_SHA.session" "$OUT/$SHA.session"
 ```
 
+## Review a written design
+
+When review rounds stop because one found real faults in what the previous round added, as `hivex-implement` says, the redesign is reviewed before it is coded. Resume the same session as a delta does, giving the path of the written design instead of a diff, and ask for its faults against the rules and the code and whether it removes the cause of each open finding. Write its report and trace beside the session's others under another name, such as `$OUT/design-$(date -u +%Y%m%dT%H%M%SZ).json`, so that no revision's report is replaced. Settle its findings as [Verify and record](#verify-and-record) says before coding.
+
 ## Check a list the review did not see
 
 A review that ran before its pull request was opened could not check the pull request's list of the decisions it applies, and a review no longer covers that list once it changes without a new commit. In both cases, capture the pull request and resume the same session, unless the reviewer's model has changed as [above](#review-later-changes-as-a-delta), asking it to check the current list against the full diff it reviewed, from the merge base recorded with that revision's review. Each check keeps its capture and report under its own name, so the earlier ones stay, and the latest one covers the list being merged when its capture holds that list.
@@ -162,7 +166,7 @@ jq '.structured_output' "$OUT/$SHA.coverage-$STAMP.claude.json" > "$OUT/$SHA.cov
 ## Verify and record
 
 - Check that the report's verification names the HiveX commands the reviewer ran in this session, with the rules they established, and that it checked the decision list's coverage, or that a later [check](#check-a-list-the-review-did-not-see) did for the list being merged. A report without them is incomplete: ask for that recovery in a delta. A delta in the same session may rely on what it read there while those sources are unchanged.
-- The reviewer can be wrong, so check every finding, whatever its severity, against the sources and the code before applying or rejecting it, and record that check with its disposition. Reject a finding the check shows false, with that evidence. Of the rest, reject a `low` or `info` one only when its only effect is to add a defence for a hypothetical case, giving that reason, and apply every other one, `medium` and `high` included. Add a regression check for a demonstrated defect when it protects meaningful behavior.
+- The reviewer can be wrong, so check every finding, whatever its severity, against the sources and the code before applying or rejecting it, and record that check with its disposition. Reject a finding the check shows false, with that evidence. A finding is real only when the scenario that reaches it with the current code is written, its steps and the wrong result, and, for code, a failing test shows it; otherwise it is hypothetical, whatever its severity, and is rejected with that reason. Apply every real one, and keep its failing test as a regression check when it protects meaningful behavior. The reviewer finds faults; the judgement of each finding belongs to the agent responsible for the change.
 - Record the review on the pull request: independence level, tool, model and effort; reviewed revisions; verdict; each finding with its disposition; and the reviewer's limits. Note checks it could not run, such as CI in a sandbox without network, and their actual results.
 - The pull request comment is the durable record; `.reviews/` is local evidence that may be deleted once the pull request is merged.
 - Review does not grant merge or publication permission.

@@ -29,6 +29,10 @@ Apply settled decisions autonomously. Expand with available documentation and to
 
 Every wait an agent makes, on a command, a signal, a file, a process or a shared turn, has a time limit, including one that continues after its turn ends. When the limit passes, the wait ends with an error that the agent reports, instead of waiting indefinitely. Before giving its status, the agent checks that its work is still advancing, such as live processes and growing output, rather than answering from memory.
 
+## Read only what the task needs
+
+An agent rereads its whole context at every step, so what it reads costs again until its session ends. Locate code with read-only helpers that return where it is, as files and line ranges, and what each range holds; then read those exact ranges yourself before relying on them, never whole files. Send long output, such as a build, a test run or a review, to a file and read only its failures or its verdict. Keep working notes short, with the current state, the task and the decisions in force at the top and the history in a separate file read by ranges. For sources, orient with `search --locate` and recheck what you already read with `read --if-changed`, as above.
+
 ## Maintain the Markdown base
 
 Before writing, check the map and search current and relevant historical knowledge for the existing authority; read its scope and replacements. Update that authority for the same topic instead of creating a parallel source. State useful relationships as ordinary Markdown links with their scope and reason, following [the Markdown convention](references/markdown.md#make-relationships-explicit). Keep one current home per topic; archive replaced text with dates, provenance and links rather than deleting it or retiring a live exception by age.
