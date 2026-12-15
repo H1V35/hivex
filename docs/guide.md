@@ -2,7 +2,7 @@
 title: "HiveX guide"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-14
+updated_at: 2026-12-15
 tags: [cli, retrieval, adoption]
 ---
 
