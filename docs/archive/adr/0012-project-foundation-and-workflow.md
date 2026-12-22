@@ -58,7 +58,7 @@ Amendment (2026-10-19): reviewer when no other vendor is available (line 59):
 
 > The cross-vendor reviewer remains the default and the reason above still holds. When no model from a different vendor is available, the review uses the implementer's vendor in a new session that never saw the implementation, and the review record states that independence level; it never falls back silently. The [independent review procedure](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md) operates both cases, and the project's engineering guide records the profiles.
 
-Amendment (owner, 2026-11-26): the owner's decision on the failure warning and the coverage check (line 77):
+Amendment (owner, 2026-11-26): the owner's decision on the failure warning and the coverage check (line 83):
 
 > The owner decided: «Después, en HiveX: cuando el hook deje pasar por un fallo, que el aviso llegue también al agente (additionalContext) y quede registrado, para que un fallo silencioso se detecte. Y en cada PR, comprobad que «Decisiones que aplica» cubre el tema del cambio, porque una búsqueda cualquiera desbloquea el hook.» ([#261](https://github.com/H1V35/hivex/issues/261)).
 
