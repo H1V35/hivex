@@ -21,7 +21,7 @@ Start a coherent branch from the integration branch freshly fetched from the rem
 
 Follow CI to an actual result and confirm the independent review covers the revision being integrated under the project's engineering policy. Reuse valid verification. Resolve conflicts from both changes' intent and check affected behavior. Preserve shared history; avoid direct integration-branch pushes and force pushes.
 
-Verify the project's knowledge-before-merge requirements, using the [foundation policy](../hivex/assets/project/docs/guidelines/engineering.md#knowledge-before-merge) when establishing them. Review the current Markdown, explicit relationships and affected code together. A real source or implementation defect still blocks; historical graph coverage alone does not. Neither green CI nor a model label replaces that evidence.
+Verify the project's knowledge-before-merge requirements, using the [foundation policy](../hivex/assets/project/docs/guidelines/engineering.md#knowledge-before-merge) when establishing them. Review the current Markdown, explicit relationships and affected code together. A real source or implementation defect blocks. Neither green CI nor a model label replaces that evidence.
 
 Merge when the branch contains the current integration branch, CI passed on that combined state, required review passes, the integrator has read the diff and existing owner authorization covers it. A change that grants, consumes or narrows a permission, an edit to the project's record of authorizations that does so included, is shown to the owner explained in words and merges only with the owner's explicit approval of that head, even where the project delegates merges. Update the appropriate checkout safely after integration.
 

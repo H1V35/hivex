@@ -57,7 +57,7 @@ Resolve findings on their merits. Do not rerun reviewers or modify doctrine mere
 
 ## Maintain knowledge and communicate clearly
 
-Before writing, consult the map and search for the existing authority, including relevant history and replacements. Update that authority for the same scope; use new documents only for distinct purposes. Preserve source versions, relevant history and honest uncertainty. Retain necessary historical execution evidence, failed results and consumed budgets when retiring old integration; source retrieval must not reset or reopen it.
+Before writing, consult the map and search for the existing authority, including relevant history and replacements. Update that authority for the same scope; use new documents only for distinct purposes. Preserve source versions, relevant history and honest uncertainty.
 
 Use familiar language and concrete explanations. Briefly explain a technical term when the owner needs it to understand or decide; do not explain every term or change the requested level of detail.
 
@@ -67,7 +67,7 @@ Before integration, maintain Markdown that adds durable value in the authority t
 
 Review the affected authorities, their current conditions and history links, and the changed implementation at a defined revision. Resolve demonstrated contradictions, missing decisions needed by supported behavior, broken references and actionable defects. Treat a model finding as a claim to verify against those sources and code. Keep follow-up finite and scoped to the evidence that changed; do not repeatedly certify the whole corpus or chase a globally green result. A real current defect or unresolved policy decision that affects supported behavior blocks integration. When evidence cannot resolve a consequential question, preserve it as unresolved and ask the owner with the sources, impact and a recommendation.
 
-Start with the documentation map and relevant Markdown authorities, using deterministic search and following explicit links as the task requires. HiveX's CLI reads authored Markdown and invokes no model. Missing source coverage or unread continuation limits the affected conclusions; expand with documentation and available tools before asking the owner. Historical graph status does not certify the current base or block unrelated work. Preserve necessary old sources, quality marks, uncertainty, failed results, receipts and consumption; do not erase or relabel history to clear a warning. Correct current defects on their merits.
+Start with the documentation map and relevant Markdown authorities, using deterministic search and following explicit links as the task requires. HiveX's CLI reads authored Markdown and invokes no model. Missing source coverage or unread continuation limits the affected conclusions; expand with documentation and available tools before asking the owner. Preserve necessary old sources, uncertainty and failed results; do not erase or relabel history to clear a warning. Correct current defects on their merits.
 
 Keep the source and implementation revisions reviewed identifiable. Close the review when its concrete findings are resolved or an owner decision is needed. A bounded evidence update may resolve a concrete finding; a changed source or implementation requires review of the affected scope again. This policy complements independent implementation review, relevant behavioral checks and the project's existing merge authorization in the [tracker procedure](../procedures/issue-tracker.md).
 
