@@ -48,11 +48,11 @@ The canonical reusable policy is in the [engineering foundation](../../../skills
 
 ## Review amendments replaced on 2026-12-22
 
-The [amendment of 2026-12-22](../../adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-12-22-less-paperwork-and-a-simple-independent-review) replaces these passages of the current decision, quoted from [`7cc81d1`](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/adr/0012-project-foundation-and-workflow.md) with their links pinned to that revision.
+The [decision of 2026-12-22](../../adr/0012-project-foundation-and-workflow.md#engineering-and-independent-review) replaces these passages of the current decision, quoted from [`7cc81d1`](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/adr/0012-project-foundation-and-workflow.md) with their links pinned to that revision and one private project's name replaced with «an adopting project».
 
 Amendment (2026-10-03): cross-vendor review (line 43):
 
-> The owner replaced the same-model reviewer rule. A reviewer from a different model vendor surfaces defects a same-vendor review misses; in Compi it caught defects the same-model review had approved. Implementation currently runs on Claude Code, so the foundation's initial reviewer is `gpt-6.1-sol` with `xhigh` effort, read-only through Codex, following `hivex-review`. Projects record their reviewer profile in their engineering guideline and may change it while keeping a different vendor. The foundation ships the [independent review procedure](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md) with its report schema.
+> The owner replaced the same-model reviewer rule. A reviewer from a different model vendor surfaces defects a same-vendor review misses; in an adopting project it caught defects the same-model review had approved. Implementation currently runs on Claude Code, so the foundation's initial reviewer is `gpt-6.1-sol` with `xhigh` effort, read-only through Codex, following `hivex-review`. Projects record their reviewer profile in their engineering guideline and may change it while keeping a different vendor. The foundation ships the [independent review procedure](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md) with its report schema.
 
 Amendment (2026-10-19): reviewer when no other vendor is available (line 59):
 

@@ -2,6 +2,7 @@
 title: "Independent review with report schema and coverage check (0.19.1)"
 status: historical
 created_at: 2026-10-03
+updated_at: 2026-12-22
 archived_at: 2026-12-22
 tags: [history, review, workflow]
 source: https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md
@@ -9,7 +10,7 @@ source: https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc8927
 
 # Independent review with report schema and coverage check (0.19.1)
 
-Up to 0.19.1 the foundation preferred a reviewer from another vendor, launched it with command recipes that kept traces in `.reviews/`, received a report under a [JSON schema](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.schema.json) and checked that a pull request's list of decisions covered its diff. The [amendment of 2026-12-22](../../adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-12-22-less-paperwork-and-a-simple-independent-review) replaces it with the [current procedure](../../../skills/hivex/assets/project/docs/procedures/independent-review.md).
+Up to 0.19.1 the foundation preferred a reviewer from another vendor, launched it with command recipes that kept traces in `.reviews/`, received a report under a [JSON schema](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.schema.json) and checked that a pull request's list of decisions covered its diff. The [decision of 2026-12-22](../../adr/0012-project-foundation-and-workflow.md#engineering-and-independent-review) replaces it with the [current procedure](../../../skills/hivex/assets/project/docs/procedures/independent-review.md).
 
 The text below is quoted from the source revision, with its links pinned to it.
 
