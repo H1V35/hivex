@@ -8,7 +8,7 @@ tags: [adr, documentation, history]
 
 # Selective documentary history
 
-The owner accepted two changes while reviewing the project under [HiveX #17](https://github.com/H1V35/hivex/issues/17). Long ADRs mix current rules with replaced text, increasing ingestion cost and ambiguity. Knowledge kept only in a local store leaves no shared history. Markdown remains authoritative.
+The owner accepted two changes while reviewing the project under [HiveX #17](https://github.com/H1V35/hivex/issues/17). Long ADRs mix current rules with replaced text, increasing ingestion cost and ambiguity. Keeping the then derived graph only in a local store also left no shared history. Markdown remains authoritative. The [original decision](../archive/runtime/history-contract-0.7.8.md) and [0.7.8 guide](../archive/runtime/guide-0.7.8.md) keep how that graph was shared.
 
 ## Compact current decisions, preserve accessible history
 

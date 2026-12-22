@@ -8,7 +8,7 @@ tags: [adr, retrieval, runtime]
 
 # Practical project knowledge through deterministic sources
 
-This decision owns HiveX's retrieval/runtime and distribution choices. The [product brief](../PRD.md) owns purpose, users, intended outcomes and scope. [ADR 0014](0014-reliable-markdown-and-explicit-relationships.md) records why reliable Markdown and authored navigation are the base, and what they replaced.
+This decision owns HiveX's retrieval/runtime and distribution choices. The [product brief](../PRD.md) owns purpose, users, intended outcomes and scope. [ADR 0014](0014-reliable-markdown-and-explicit-relationships.md) records why reliable Markdown and authored navigation are the base, and what they replaced; the [original decision](../archive/adr/0010-practical-knowledge-assistance.md) keeps this document's history.
 
 <a id="runtime-and-compatibility"></a>
 ## Runtime and retrieval
