@@ -48,7 +48,7 @@ Recover settled rules before implementation and reconcile the affected authority
 
 Close the review against a defined source and implementation revision. Record new evidence as a bounded change to that review. A model finding is a claim to verify, not a reason to repeatedly certify the whole corpus. Current unresolved policy conflicts or implementation defects still block integration; a globally green graph, zero unrelated graph warnings or complete graph ingestion are not prerequisites, and historical graph state neither certifies the current Markdown base nor blocks unrelated work. This does not authorize ignoring a real problem surfaced by the graph.
 
-Preserve existing graph snapshots, SQLite records, failed candidates, attempts, receipts, native uncertainty and consumption. Do not reset accounting, relabel failures as success, rewrite historical output or erase evidence to complete this transition. Archive and report the #152 optimization as superseded with its unfinished results intact.
+Preserve existing graph snapshots, SQLite records, failed candidates, attempts, receipts, quality marks, native uncertainty and consumption. Do not reset accounting, relabel failures as success, rewrite historical output or erase evidence to complete this transition. Archive and report the #152 optimization as superseded with its unfinished results intact.
 
 ## Relationships
 
