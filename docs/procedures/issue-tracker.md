@@ -8,7 +8,7 @@ tags: [workflow, issues, review]
 
 # Issues, triage and pull requests
 
-HiveX uses GitHub issues and pull requests in `H1V35/hivex`, with the `gh` CLI. Work is issue-first, with a coherent branch and PR for each change. Tracker/PR text and commit messages are Spanish; code, branches and repository Markdown are English. Commits and PR titles use an emoji followed by a Conventional Commit type/scope and a Spanish description.
+HiveX uses GitHub issues and pull requests in `H1V35/hivex`, with the `gh` CLI. Work is issue-first, with a coherent branch and PR for each change. Tracker/PR text and commit messages are Spanish; code, branches and repository Markdown are English. Because the repository is public, its files, branches, commits, issues, PRs and comments name or link no private project; describe one that uses HiveX as an adopting project (owner, 2026-12-22, [#316](https://github.com/H1V35/hivex/issues/316#issuecomment-7950739001)). Commits, issues and PRs from before that date stay as they are. Commits and PR titles use an emoji followed by a Conventional Commit type/scope and a Spanish description.
 
 ## Define and select work
 

@@ -5,9 +5,7 @@ description: Implement a defined change, diagnose a bug or refactor code with us
 
 # Implement the intended outcome
 
-Before changing anything, read the request and its owning issue from their sources, recover with HiveX the project decisions on its topic, and state the rules you apply, as the [`hivex` skill](../hivex/SKILL.md#recover-sources-before-deciding) requires. Apply settled scope, domain language and module boundaries. Ask only when evidence leaves a consequential decision open.
-
-Before implementing against a retrieved rule, recover its governing context and relevant qualifications under the [shared context-reading method](../hivex/references/markdown.md#recover-enough-context-to-apply-a-rule). Check how the proposed behavior respects its scope, conditions, exceptions and replacements; a search passage alone may omit them. Reuse already inspected current sources rather than repeating retrieval.
+Before changing anything, read the request and its owning issue from their sources, and recover, check and state the project decisions on its topic as the [`hivex` skill](../hivex/SKILL.md#recover-sources-before-deciding) requires. Apply settled scope, domain language and module boundaries.
 
 Prefer existing capabilities or a direct solution over speculative layers and dependencies. When the ponytail plugin that `hivex init` installs is available, work under its `ponytail` skill: the smallest change that fully solves the task, once the code it touches is understood. Where its defaults differ from the project's decisions or this skill, those prevail. For a difficult bug, reproduce the failure, use a falsifiable hypothesis and observe what distinguishes causes before changing code; remove temporary diagnostics when finished.
 
