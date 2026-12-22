@@ -2,13 +2,28 @@
 title: "Release publication"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [release, distribution]
 ---
 
 # Release publication
 
 A release is a Git tag `vX.Y.Z` on `main` whose version equals the one in `Cargo.toml`. Pushing the tag runs the `Release` workflow (`.github/workflows/release.yml`), which builds the `hivex` executable for `aarch64-apple-darwin`, `x86_64-apple-darwin`, `x86_64-unknown-linux-gnu` and `x86_64-pc-windows-msvc` and publishes it as a GitHub release. Nothing is published to npm or another registry; the npm package `@h1v35/hivex` is deprecated after 0.11.1.
+
+## Check dependencies
+
+Before preparing a version, look for vulnerable, withdrawn and outdated dependencies, and for newer GitHub Actions:
+
+```sh
+cargo deny --locked check advisories
+cargo update --dry-run --verbose
+grep -rhoE 'uses: [^@]+@[0-9a-f]{40} # v[0-9.]+' .github/workflows | sort -u
+gh api repos/<owner>/<action>/releases/latest --jq '.tag_name + " " + .published_at'
+```
+
+`cargo deny` is a separate tool, [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). Its check fails while an advisory applies; the only one accepted is `fxhash` unmaintained (RUSTSEC-2025-0057), which reaches only the development analyzer. The dry run stops when a pinned version has been withdrawn; raise that pin first.
+
+Merge what the [engineering guideline](../guidelines/engineering.md#development-and-verification) admits in its own pull request, before the version's, updating packages by name as the [Rust quality standard](../guidelines/rust-quality.md#complexity-and-analyzer-scope) says. An update that breaks compatibility or changes what adopting projects see is the owner's decision.
 
 ## Prepare the version
 
