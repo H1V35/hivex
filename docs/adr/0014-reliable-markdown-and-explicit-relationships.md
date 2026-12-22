@@ -32,7 +32,7 @@ Agents start with the map, deterministic source search and bounded reading. They
 
 ## Retire the inferred graph runtime
 
-After validating explicit navigation, the owner approved the remaining five-point plan: complete source retrieval; remove graph/runtime code; close the shared methodology; measure bounded real use cases; prepare release and Compi adoption. Search and runtime retirement are one coherent delivery because both replace the old extracted-decision query contract. Maintenance validation and adoption follow as useful independently verifiable changes.
+After validating explicit navigation, the owner approved the remaining five-point plan: complete source retrieval; remove graph/runtime code; close the shared methodology; measure bounded real use cases; prepare release and adoption. Search and runtime retirement are one coherent delivery because both replace the old extracted-decision query contract. Maintenance validation and adoption follow as useful independently verifiable changes.
 
 Version 0.8.0 retires graph extraction, checks, inference, model-assisted consultation/review, repair, execution profiles, work orchestration and active snapshot operations. Source commands discover, search, navigate and read Markdown directly. They never open or change the historical graph stores. SQLite remains useful solely as in-memory FTS5/BM25 lexical search; do not add a persistent index or a second knowledge database without measured need. The [original runtime decision](../archive/adr/0010-practical-knowledge-assistance.md) and the [retired command record](../archive/runtime/graph-cli-0.7.8.md) keep their prior meaning; do not carry the old engine into the current package solely to interpret history.
 
@@ -48,7 +48,7 @@ Recover settled rules before implementation and reconcile the affected authority
 
 Close the review against a defined source and implementation revision. Record new evidence as a bounded change to that review. A model finding is a claim to verify, not a reason to repeatedly certify the whole corpus. Current unresolved policy conflicts or implementation defects still block integration; a globally green graph, zero unrelated graph warnings or complete graph ingestion are not prerequisites, and historical graph state neither certifies the current Markdown base nor blocks unrelated work. This does not authorize ignoring a real problem surfaced by the graph.
 
-Preserve existing graph snapshots, SQLite records, failed candidates, attempts, receipts, native uncertainty and consumption. Do not reset accounting, relabel failures as success, rewrite historical output or erase evidence to complete this transition. Archive and report the #152 optimization as superseded with its unfinished results intact.
+Preserve existing graph snapshots, SQLite records, failed candidates, attempts, receipts, quality marks, native uncertainty and consumption. Do not reset accounting, relabel failures as success, rewrite historical output or erase evidence to complete this transition. Archive and report the #152 optimization as superseded with its unfinished results intact.
 
 ## Relationships
 
@@ -66,4 +66,4 @@ The [module boundaries](0013-domain-modules-and-execution-integrations.md), the 
 
 ## Delivery evidence
 
-Source-only retrieval and runtime retirement are integrated under #157 / PR #158. Structural validation, shared capability guidance and bounded evidence-exposure cases follow under #159. The [dated measurements](../archive/validation/source-workflow-2026-10-01.md) report local costs and limitations. Release preparation remains separate from npm publication. The owner requested finishing HiveX and notification before Compi adoption; no migration of Compi is part of this delivery.
+Source-only retrieval and runtime retirement are integrated under #157 / PR #158. Structural validation, shared capability guidance and bounded evidence-exposure cases follow under #159. The [dated measurements](../archive/validation/source-workflow-2026-10-01.md) report local costs and limitations. Release preparation remains separate from npm publication. The owner requested finishing HiveX and notification before any project adopts it; no project's migration is part of this delivery.
