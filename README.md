@@ -36,7 +36,7 @@ hivex check --source docs/policy.md
 hivex --help
 ```
 
-Run these commands from the project root. All current CLI commands use Markdown directly without model calls or a persistent knowledge store. The executable needs no Node.js or other runtime. Version 0.8 retires the inferred graph runtime; the [migration guide](docs/guide.md#migrate-from-the-inferred-graph-runtime) explains the changed command contract and preservation of historical data. Version 0.12 replaces the npm package; existing projects follow [Migrate from npm](docs/guide.md#migrate-from-npm).
+Run these commands from the project root. All current CLI commands use Markdown directly without model calls or a persistent knowledge store. The executable needs no Node.js or other runtime. Version 0.12 replaces the npm package; existing projects follow [Migrate from npm](docs/guide.md#migrate-from-npm).
 
 ## Documentation
 

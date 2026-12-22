@@ -2,7 +2,7 @@
 title: "Optional graph and model-assisted CLI reference"
 status: historical
 created_at: 2026-10-01
-updated_at: 2026-10-02
+updated_at: 2026-12-22
 archived_at: 2026-10-01
 tags: [history, cli, runtime]
 source: https://github.com/H1V35/hivex/blob/180ea2750e0da9253494b02e7bbbb25938720758/docs/reference/graph-cli.md
@@ -196,7 +196,7 @@ Cache identity includes the integration/profile. The default is now `gpt-6-luna`
 
 Use the original `update`, `ask` or `review` arguments with `--resume-with-profile <work-id>` and the supported model/provider/options you choose. The work ID, operation, source versions and arguments must match; the option cannot change scope or relabel completed work. For example, `hivex update --resume-with-profile <work-id> --model <supported-model> --effort <supported-effort> --max-calls 0` records the choice without invocation or lowering the stored total limits. A later resumption keeps those limits unless you explicitly set new totals. Repeating the same choice is idempotent. Source edits, unknown IDs, ambiguous ownership, running or unresolved uncertain invocations are rejected without discarding data.
 
-`profileReplacement` records the previous profile/request identity and current choice; `previousReplacements` keeps earlier transitions. Existing coverage follows the same work atomically, while decision/relationship IDs, citations, quality, raw native results and receipts keep their provenance. Selecting a profile alone does not re-extract accepted knowledge or convert an old answer into a new-model answer. Historical input verification permits correction or evidenced local disposition without requiring the old runtime. It does not authorize repeating an unchanged adverse check; changing the candidate requires the selected profile's normal check within the same budget. Retained failures remain inspectable after context or budget limits. See [the continuity decision](../../adr/0013-domain-modules-and-execution-integrations.md#explicit-profile-continuity-148).
+`profileReplacement` records the previous profile/request identity and current choice; `previousReplacements` keeps earlier transitions. Existing coverage follows the same work atomically, while decision/relationship IDs, citations, quality, raw native results and receipts keep their provenance. Selecting a profile alone does not re-extract accepted knowledge or convert an old answer into a new-model answer. Historical input verification permits correction or evidenced local disposition without requiring the old runtime. It does not authorize repeating an unchanged adverse check; changing the candidate requires the selected profile's normal check within the same budget. Retained failures remain inspectable after context or budget limits. See [the continuity decision](domain-contract-0.7.8.md#explicit-profile-continuity-148).
 
 ## Share knowledge through Git
 

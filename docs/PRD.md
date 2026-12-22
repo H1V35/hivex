@@ -41,7 +41,7 @@ The accepted product scope includes:
 
 HiveX does not own the adopting project's product decisions, execution permissions or host-model configuration. It does not orchestrate development sessions, replace the responsible implementer/reviewer, infer semantic authority or guarantee that authored knowledge is complete and contradiction-free. Documentation records knowledge code cannot explain; it is not a parallel implementation manual.
 
-The inferred graph and internal model-execution runtime are retired. Current retrieval makes no model calls and maintains no persistent knowledge database. The [runtime decision](adr/0010-practical-knowledge-assistance.md) owns the chosen retrieval/storage mechanisms and distribution constraints.
+Retrieval makes no model calls and maintains no persistent knowledge database. The [runtime decision](adr/0010-practical-knowledge-assistance.md) owns the chosen retrieval/storage mechanisms and distribution constraints.
 
 ## Constraints and open decisions
 
