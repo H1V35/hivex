@@ -2,7 +2,7 @@
 title: "Engineering"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [engineering, quality, workflow]
 ---
 
@@ -47,17 +47,9 @@ When agents and CI share a machine, each heavy job caps its parallelism so that 
 
 ## Independent review
 
-Use one independent review by default before integrating a pull request, covering scope, correctness and project standards. Add another when concrete risk or findings justify it. The reviewer works read-only in a session that never saw the implementation, follows `hivex-review` and runs under the [independent review procedure](../procedures/independent-review.md).
+Use one independent review by default before integrating a pull request, covering scope, correctness and project standards. Add another when concrete risk or findings justify it. The reviewer is a clean read-only session that did not write the change, follows `hivex-review` and runs under the [independent review procedure](../procedures/independent-review.md).
 
-Prefer a reviewer from a different model vendor than the implementing agent, so the review does not share its blind spots. When none is available, use the same vendor in a new isolated session, and say so in the review record; never fall back silently. Record the project's reviewer profiles here and keep them current:
-
-| Implementing agent | Reviewer | Tool | Model | Effort |
-| --- | --- | --- | --- | --- |
-| Claude | Cross-vendor | Codex | `gpt-6.2-sol` | `xhigh` |
-| Codex or another OpenAI model | Cross-vendor | Claude Code | `claude-opus-5-5` | `xhigh` |
-| Any, when no other vendor is available | Same vendor, isolated | The implementer's tool | Its strongest model | Highest available |
-
-HiveX retrieval does not choose or invoke a model.
+Record the reviewer's profile here and nowhere else: tool, model and effort. Until the project chooses one, it is the implementing agent's tool with its strongest model at high effort; a model from another vendor is an option.
 
 The principal reviewer verifies possible conflicts with relevant decisions, dependencies and exceptions. HiveX assists that review. Start with local recovery of evidence; the reviewer reasons about actual applicability. Structural validation does not approve an implementation.
 

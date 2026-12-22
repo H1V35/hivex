@@ -2,7 +2,7 @@
 title: "Issues, triage and pull requests"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [workflow, issues, review]
 ---
 
@@ -22,7 +22,7 @@ Apply the [triage labels](../guidelines/triage-labels.md) consistently. Work is 
 
 Start from the current integration branch and keep changes coherent. Use the project's commit conventions; Conventional Commits provide a useful default. Prefer existing checks and native Git/tracker capabilities to an additional orchestration layer.
 
-Complete the relevant verification and independent review, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Follow CI to an actual result; a queued or skipped check is not a pass.
+Complete the relevant verification, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Have it [independently reviewed](independent-review.md) before integration. Follow CI to an actual result; a queued or skipped check is not a pass.
 
 Complete the [knowledge-before-merge requirements](../guidelines/engineering.md#knowledge-before-merge) before integration. Include maintained Markdown and explicit relationships in the reviewed change, with source and code review against a defined revision. A real applicable knowledge defect still blocks; historical graph state alone does not.
 

@@ -2,7 +2,7 @@
 title: "Documentation map"
 status: draft
 created_at: 2026-09-13
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [documentation, navigation]
 ---
 
@@ -16,7 +16,7 @@ Markdown records project intent, terminology, rules and reasons. The map and aut
 - [Engineering](guidelines/engineering.md): shared implementation and review principles.
 - [Triage](guidelines/triage-labels.md): the meaning and use of issue labels.
 - [Issue tracker](procedures/issue-tracker.md): how work enters and moves through Git and review.
-- [Independent review](procedures/independent-review.md): how to choose the reviewer (another vendor, or an isolated session of the same one), run and resume it, confirm its profile and record it.
+- [Independent review](procedures/independent-review.md): how to launch the reviewer, handle its findings and record it.
 - [CI runners](procedures/self-hosted-runners.md): where and how the project's CI runs, including how to run its jobs in parallel on a private runner pool when it uses one.
 
 Guidelines define ongoing rules; procedures explain how to perform an operation. Folder placement alone does not grant or remove authority. Read the scope, status, conditions and later amendments of each document.

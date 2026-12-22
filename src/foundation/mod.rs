@@ -10,8 +10,8 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-// Managed rules stay last so earlier project rules cannot re-include their paths.
-const IGNORE_RULES: [&str; 2] = ["/.hivex/", "/.reviews/"];
+// The managed rule stays last so earlier project rules cannot re-include its path.
+const IGNORE_RULE: &str = "/.hivex/";
 /// Where agents read the skills: Claude Code only from `.claude/skills`, other agents from
 /// `.agents/skills`. Each gets a committed copy, because Git cannot share links with Windows and
 /// ignored links leave every new clone and worktree without skills (#244).
@@ -51,7 +51,6 @@ static TEMPLATE_FILES: &[(&str, &[u8])] = bundled![
   "docs/guidelines/engineering.md",
   "docs/guidelines/triage-labels.md",
   "docs/procedures/independent-review.md",
-  "docs/procedures/independent-review.schema.json",
   "docs/procedures/issue-tracker.md",
   "docs/procedures/self-hosted-runners.md",
   "hivex.json",
@@ -77,7 +76,6 @@ static SKILL_FILES: &[(&str, &[u8])] = bundled![
   "hivex/assets/project/docs/guidelines/engineering.md",
   "hivex/assets/project/docs/guidelines/triage-labels.md",
   "hivex/assets/project/docs/procedures/independent-review.md",
-  "hivex/assets/project/docs/procedures/independent-review.schema.json",
   "hivex/assets/project/docs/procedures/issue-tracker.md",
   "hivex/assets/project/docs/procedures/self-hosted-runners.md",
   "hivex/assets/project/hivex.json",
@@ -277,21 +275,16 @@ fn split_crlf_lines(text: &str) -> impl Iterator<Item = &str> {
     .map(|line| line.strip_suffix('\r').unwrap_or(line))
 }
 
-fn missing_ignore_rules(text: &str) -> Vec<&'static str> {
-  let lines: Vec<_> = split_crlf_lines(text).collect();
+fn lacks_ignore_rule(text: &str) -> bool {
   // The last matching rule wins, so a later negation could re-include local state.
-  let effective = lines
-    .iter()
-    .rposition(|line| line.starts_with('!'))
-    .map_or(&lines[..], |negation| &lines[negation + 1..]);
-  IGNORE_RULES
-    .into_iter()
-    .filter(|rule| !effective.contains(rule))
-    .collect()
+  split_crlf_lines(text)
+    .filter(|line| *line == IGNORE_RULE || line.starts_with('!'))
+    .last()
+    != Some(IGNORE_RULE)
 }
 
-/// `existing` with the `retired` rules removed and the missing managed rules appended, or `None`
-/// when nothing changes.
+/// `existing` with the `retired` rules removed and the managed rule appended when missing, or
+/// `None` when nothing changes.
 fn ignore_update(existing: Option<&[u8]>, retired: &[&str]) -> Option<Vec<u8>> {
   let existing = existing.unwrap_or_default();
   let mut bytes: Vec<u8> = existing
@@ -305,8 +298,8 @@ fn ignore_update(existing: Option<&[u8]>, retired: &[&str]) -> Option<Vec<u8>> {
     .copied()
     .collect();
   let text = String::from_utf8_lossy(&bytes).into_owned();
-  let missing = missing_ignore_rules(&text);
-  if missing.is_empty() && bytes == existing {
+  let missing = lacks_ignore_rule(&text);
+  if !missing && bytes == existing {
     return None;
   }
   let newline = if existing.windows(2).any(|pair| pair == b"\r\n") {
@@ -317,8 +310,8 @@ fn ignore_update(existing: Option<&[u8]>, retired: &[&str]) -> Option<Vec<u8>> {
   if !text.is_empty() && !text.ends_with('\n') {
     bytes.extend_from_slice(newline.as_bytes());
   }
-  for rule in missing {
-    bytes.extend_from_slice(rule.as_bytes());
+  if missing {
+    bytes.extend_from_slice(IGNORE_RULE.as_bytes());
     bytes.extend_from_slice(newline.as_bytes());
   }
   Some(bytes)
@@ -514,7 +507,7 @@ fn dated_template(bytes: &[u8], created_at: &str) -> Vec<u8> {
   .into_bytes()
 }
 
-/// The managed rules appended to `.gitignore`. `update` also removes the former link rule; `init`
+/// The managed rule appended to `.gitignore`. `update` also removes the former link rule; `init`
 /// keeps it, because it also keeps the former links, which Windows could not check out if committed.
 fn ignore_operation(root: &Path, refresh: bool) -> Result<FileOperation> {
   let relative_path = IGNORE_FILE;

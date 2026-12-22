@@ -2,7 +2,7 @@
 title: Project foundation and adaptive workflow
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-10-02
+updated_at: 2026-12-22
 archived_at: 2026-10-01
 tags: [adr, workflow, adoption]
 source: https://github.com/H1V35/hivex/blob/1e3768f65f901522a63e00bde51069020049e123/docs/adr/0012-project-foundation-and-workflow.md
@@ -45,3 +45,35 @@ The owner extended the foundation with a mandatory knowledge-before-merge policy
 A native `partial` result does not alone establish a current defect: historical references and native quality marks may remain after review. Record the independent reviewer's disposition against current sources without deleting history, promoting native quality or repeating checks for a green label. Actual contradictions, missing decisions needed by supported behavior and uncertain execution still block. An explicitly deferred capability may be disposed of while its authority prohibits implementation or activation until its prerequisites are met; roadmap inclusion alone does not make it currently supported behavior. Being unrelated to one PR is insufficient.
 
 The canonical reusable policy is in the [engineering foundation](../../../skills/hivex/assets/project/docs/guidelines/engineering.md#knowledge-before-merge), linked from its tracker procedure. Adoption and Git skills route to that authority instead of implementing a harness or CI orchestrator. `init` supplies it to new projects and preserves existing files; the adopting agent must incorporate it into an existing project's appropriate authority, preserving explicit owner decisions. Installing an updated package does not retroactively rewrite project policy. This gate supplements implementation review, behavioral verification and the project's merge-authorization policy.
+
+## Review amendments replaced on 2026-12-22
+
+The [amendment of 2026-12-22](../../adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-12-22-less-paperwork-and-a-simple-independent-review) replaces these passages of the current decision, quoted from [`7cc81d1`](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/adr/0012-project-foundation-and-workflow.md) with their links pinned to that revision.
+
+Amendment (2026-10-03): cross-vendor review (line 43):
+
+> The owner replaced the same-model reviewer rule. A reviewer from a different model vendor surfaces defects a same-vendor review misses; in Compi it caught defects the same-model review had approved. Implementation currently runs on Claude Code, so the foundation's initial reviewer is `gpt-6.1-sol` with `xhigh` effort, read-only through Codex, following `hivex-review`. Projects record their reviewer profile in their engineering guideline and may change it while keeping a different vendor. The foundation ships the [independent review procedure](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md) with its report schema.
+
+Amendment (2026-10-19): reviewer when no other vendor is available (line 59):
+
+> The cross-vendor reviewer remains the default and the reason above still holds. When no model from a different vendor is available, the review uses the implementer's vendor in a new session that never saw the implementation, and the review record states that independence level; it never falls back silently. The [independent review procedure](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/skills/hivex/assets/project/docs/procedures/independent-review.md) operates both cases, and the project's engineering guide records the profiles.
+
+Amendment (owner, 2026-11-26): the owner's decision on the failure warning and the coverage check (line 83):
+
+> The owner decided: «Después, en HiveX: cuando el hook deje pasar por un fallo, que el aviso llegue también al agente (additionalContext) y quede registrado, para que un fallo silencioso se detecte. Y en cada PR, comprobad que «Decisiones que aplica» cubre el tema del cambio, porque una búsqueda cualquiera desbloquea el hook.» ([#261](https://github.com/H1V35/hivex/issues/261)).
+
+Amendment (owner, 2026-11-26): review checks coverage (line 87):
+
+> The hook cannot tell whether a recovery covered the change's topic, so review checks that. The reviewer checks that the pull request's list of decisions covers every area the diff touches and reports an uncovered area as a finding, and the review's verification names the HiveX commands it ran in the session that reviewed the final revision; a report without them is incomplete. A pull request is not ready while its list leaves an area uncovered. `hivex-review`, `hivex-git` and the independent review procedure template apply this, and the [guide](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/guide.md#when-the-hook-cannot-apply-the-rule) describes the hook's part.
+
+Amendment (owner, 2026-11-26): the coverage check's two missed cases (line 93):
+
+> The independent review procedure template also covers the two cases a review's coverage check missed: a review that ran before its pull request was opened, and a list of decisions that changed without a new commit. The reviewer's session is resumed with the current list and checks it against the full diff it reviewed, and the earlier reports are kept.
+
+Amendment (owner, 2026-12-09): the review procedure (line 112):
+
+> - The independent review procedure template checks every finding against sources and code and rejects a false one with that evidence; of the rest, it rejects a `low` or `info` one only when its only effect is a defence for a hypothetical case. A change of the reviewer's model calls for a full review in a new session instead of any resumed one, including the coverage check of the [proportionate-record amendment](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-11-26-a-proportionate-failure-record), and each full review keeps its evidence in its own directory.
+
+Amendment (owner, 2026-12-15): the review procedure (line 155):
+
+> - The independent review procedure template applies that criterion in «Verify and record». It replaces the rule of the [amendment of 2026-12-09](https://github.com/H1V35/hivex/blob/7cc81d17d6447cbaa6cdb350001d08fc89276728/docs/adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-12-09-rules-validated-in-an-adopting-project) that rejected only a `low` or `info` finding for a hypothetical case and applied every other one. A new section reviews a written design as a delta does, by its SHA-256 and the code revision it changes, and again once it changes to settle findings. `hivex-review` asks a defect's finding for the steps that reach it today.
