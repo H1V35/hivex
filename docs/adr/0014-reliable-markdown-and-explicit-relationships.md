@@ -2,7 +2,7 @@
 title: Reliable Markdown and explicit relationships before inferred graphs
 status: accepted
 created_at: 2026-10-01
-updated_at: 2026-10-02
+updated_at: 2026-12-22
 tags: [adr, documentation, relationships]
 ---
 
@@ -34,9 +34,9 @@ Agents start with the map, deterministic source search and bounded reading. They
 
 After validating explicit navigation, the owner approved the remaining five-point plan: complete source retrieval; remove graph/runtime code; close the shared methodology; measure bounded real use cases; prepare release and Compi adoption. Search and runtime retirement are one coherent delivery because both replace the old extracted-decision query contract. Maintenance validation and adoption follow as useful independently verifiable changes.
 
-Version 0.8.0 retires graph extraction, checks, inference, model-assisted consultation/review, repair, execution profiles, work orchestration and active snapshot operations. Source commands discover, search, navigate and read Markdown directly. They never open or change the historical graph stores. SQLite remains useful solely as in-memory FTS5/BM25 lexical search; do not add a persistent index or a second knowledge database without measured need.
+Version 0.8.0 retires graph extraction, checks, inference, model-assisted consultation/review, repair, execution profiles, work orchestration and active snapshot operations. Source commands discover, search, navigate and read Markdown directly. They never open or change the historical graph stores. SQLite remains useful solely as in-memory FTS5/BM25 lexical search; do not add a persistent index or a second knowledge database without measured need. The [original runtime decision](../archive/adr/0010-practical-knowledge-assistance.md) and the [retired command record](../archive/runtime/graph-cli-0.7.8.md) keep their prior meaning; do not carry the old engine into the package to interpret history.
 
-Preserve the old package/Git checkpoint and required execution evidence before integration, including snapshots, failed/pending work, attempts, receipts, uncertainty and consumption. A retirement diagnostic replaces removed commands; no current path resumes or silently rewrites legacy data. The #152 candidate is superseded as an optimization of removed runtime, not admitted or called completed maintenance. Preserve its checkpoint and adverse results.
+Preserve the old package/Git checkpoint and required execution evidence before integration, in Git or a bounded private archive outside the active worktree, including snapshots, failed/pending work, attempts, receipts, uncertainty and consumption. A retirement diagnostic replaces removed commands; no current path resumes or silently rewrites legacy data. The #152 candidate is superseded as an optimization of removed runtime, not admitted or called completed maintenance. Preserve its checkpoint and adverse results.
 
 Evaluate retrieval against correct evidence recovered, agent context, query latency and maintenance cost together. The responsible agent follows available documents and tools autonomously before asking the owner. Do not introduce another inference accelerator without evidence that this simpler base falls short.
 
@@ -58,6 +58,7 @@ Preserve existing graph snapshots, SQLite records, failed candidates, attempts, 
 - Implements [Versioned source authority](0001-versioned-project-knowledge.md): the reliable Markdown workflow applies source authority through focused reading and explicit references.
 - Supersedes [Prior mandatory graph contract](../archive/adr/0010-practical-knowledge-assistance.md): replaces the mandatory inferred-graph requirement only; runtime/data safety stays applicable.
 - Supersedes [Former graph merge gate](../archive/adr/0012-project-foundation-and-workflow.md#knowledge-before-merge-2026-09-18): whole-graph completeness and globally zero warnings are no longer integration prerequisites; applicable source/code defects still block.
+- Supersedes [Retired graph runtime](../archive/runtime/graph-cli-0.7.8.md): removes model-assisted commands while preserving historical evidence and accounting.
 
 ## Preserved contracts and application
 

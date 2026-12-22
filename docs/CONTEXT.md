@@ -2,7 +2,7 @@
 title: "HiveX domain language"
 status: accepted
 created_at: 2026-09-05
-updated_at: 2026-12-09
+updated_at: 2026-12-22
 tags: [domain, project-knowledge]
 ---
 
@@ -45,5 +45,3 @@ HiveX gives agents and people a reusable project foundation and focused access t
 **Coverage**: The selected and successfully loaded sources considered by an operation. Omissions, bounds and unread continuation limit conclusions.
 
 **Applicability**: Whether a decision governs the particular case after its conditions, exceptions and replacements are considered.
-
-**Historical execution evidence**: Preserved graph/runtime records, including failed work, attempts, receipts, uncertainty and consumed budgets. The current CLI does not reopen or mutate them.
