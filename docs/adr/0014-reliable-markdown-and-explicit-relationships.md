@@ -34,11 +34,11 @@ Agents start with the map, deterministic source search and bounded reading. They
 
 After validating explicit navigation, the owner approved the remaining five-point plan: complete source retrieval; remove graph/runtime code; close the shared methodology; measure bounded real use cases; prepare release and adoption. Search and runtime retirement are one coherent delivery because both replace the old extracted-decision query contract. Maintenance validation and adoption follow as useful independently verifiable changes.
 
-Version 0.8.0 retires graph extraction, checks, inference, model-assisted consultation/review, repair, execution profiles, work orchestration and active snapshot operations. Source commands discover, search, navigate and read Markdown directly. They never open or change the historical graph stores. SQLite remains useful solely as in-memory FTS5/BM25 lexical search; do not add a persistent index or a second knowledge database without measured need.
+Version 0.8.0 retires graph extraction, checks, inference, model-assisted consultation/review, repair, execution profiles, work orchestration and active snapshot operations. Source commands discover, search, navigate and read Markdown directly. They never open or change the historical graph stores. SQLite remains useful solely as in-memory FTS5/BM25 lexical search; do not add a persistent index or a second knowledge database without measured need. The [original runtime decision](../archive/adr/0010-practical-knowledge-assistance.md) and the [retired command record](../archive/runtime/graph-cli-0.7.8.md) keep their prior meaning; do not carry the old engine into the current package solely to interpret history.
 
-Preserve the old package/Git checkpoint and required execution evidence before integration, including snapshots, failed/pending work, attempts, receipts, uncertainty and consumption. A retirement diagnostic replaces removed commands; no current path resumes or silently rewrites legacy data. The #152 candidate is superseded as an optimization of removed runtime, not admitted or called completed maintenance. Preserve its checkpoint and adverse results.
+Preserve the old package/Git checkpoint and required execution evidence before integration, including snapshots, failed/pending work, attempts, receipts, caches, budgets, uncertainty and consumption. Keep that evidence in a bounded private archive outside the active worktree; Git retains only the snapshots shared earlier. A retirement diagnostic replaces removed commands; no current path resumes or silently rewrites legacy data. The #152 candidate is superseded as an optimization of removed runtime, not admitted or called completed maintenance. Preserve its checkpoint and adverse results.
 
-Evaluate retrieval against correct evidence recovered, agent context, query latency and maintenance cost together. The responsible agent follows available documents and tools autonomously before asking the owner. Do not introduce another inference accelerator without evidence that this simpler base falls short.
+Evaluate retrieval against correct evidence recovered, agent context, query latency and maintenance cost together, not by identity with an old model graph or an exhaustive replay. The responsible agent follows available documents and tools autonomously before asking the owner. Do not introduce another inference accelerator without evidence that this simpler base falls short.
 
 ## Knowledge before integration
 
@@ -46,7 +46,7 @@ Maintain valuable Markdown and its explicit relationships before merging. Determ
 
 Recover settled rules before implementation and reconcile the affected authority during the same change. Keep delivery and evidence aligned with the actual code revision. This shared methodology applies to HiveX and its adopting-project foundation to prevent hallucinated rules and contradictions; installing an updated package does not silently replace an existing project's explicit owner policy.
 
-Close the review against a defined source and implementation revision. Record new evidence as a bounded change to that review. A model finding is a claim to verify, not a reason to repeatedly certify the whole corpus. Current unresolved policy conflicts or implementation defects still block integration; a globally green graph, zero unrelated graph warnings or complete graph ingestion are not prerequisites. This does not authorize ignoring a real problem surfaced by the graph.
+Close the review against a defined source and implementation revision. Record new evidence as a bounded change to that review. A model finding is a claim to verify, not a reason to repeatedly certify the whole corpus. Current unresolved policy conflicts or implementation defects still block integration; a globally green graph, zero unrelated graph warnings or complete graph ingestion are not prerequisites, and historical graph state neither certifies the current Markdown base nor blocks unrelated work. This does not authorize ignoring a real problem surfaced by the graph.
 
 Preserve existing graph snapshots, SQLite records, failed candidates, attempts, receipts, native uncertainty and consumption. Do not reset accounting, relabel failures as success, rewrite historical output or erase evidence to complete this transition. Archive and report the #152 optimization as superseded with its unfinished results intact.
 
@@ -58,10 +58,11 @@ Preserve existing graph snapshots, SQLite records, failed candidates, attempts, 
 - Implements [Versioned source authority](0001-versioned-project-knowledge.md): the reliable Markdown workflow applies source authority through focused reading and explicit references.
 - Supersedes [Prior mandatory graph contract](../archive/adr/0010-practical-knowledge-assistance.md): replaces the mandatory inferred-graph requirement only; runtime/data safety stays applicable.
 - Supersedes [Former graph merge gate](../archive/adr/0012-project-foundation-and-workflow.md#knowledge-before-merge-2026-09-18): whole-graph completeness and globally zero warnings are no longer integration prerequisites; applicable source/code defects still block.
+- Supersedes [Retired graph runtime](../archive/runtime/graph-cli-0.7.8.md): removes model-assisted commands while preserving historical evidence and accounting.
 
 ## Preserved contracts and application
 
-[Source runtime boundaries and historical data preservation](0013-domain-modules-and-execution-integrations.md) govern retirement. The [source-reading guide](../guide.md#recover-context) and [engineering policy](../guidelines/engineering.md#knowledge-before-merge) apply this decision. Choosing a future retrieval accelerator requires separate evidence.
+The [module boundaries](0013-domain-modules-and-execution-integrations.md), the [source-reading guide](../guide.md#recover-context) and [engineering policy](../guidelines/engineering.md#knowledge-before-merge) apply this decision. Choosing a future retrieval accelerator requires separate evidence.
 
 ## Delivery evidence
 

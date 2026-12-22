@@ -2,7 +2,7 @@
 title: "Documentation map"
 status: accepted
 created_at: 2026-09-07
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [documentation, navigation]
 ---
 
@@ -25,9 +25,8 @@ HiveX supplies a reusable workflow and reliable project knowledge to people and 
 | Run development checks or CI | [Development guide](guide.md#development) | [Rust quality](guidelines/rust-quality.md), [hosted CI](procedures/self-hosted-runners.md) |
 | Publish a release | [Release procedure](procedures/releasing.md) | [Development checks](guide.md#development), owner approval for that version |
 | Assess source-workflow evidence and cost | [Dated validation record](archive/validation/source-workflow-2026-10-01.md) | Local observed measurements and explicit limits, not semantic certification |
-| Migrate the retired graph runtime | [Migration guide](guide.md#migrate-from-the-inferred-graph-runtime) | [Historical command record](archive/runtime/graph-cli-0.7.8.md); preserve evidence and accounting |
 | Investigate a replaced behavior | [History catalogue](archive/README.md) | The original dated record and its current replacement |
 
 A document's status alone does not settle its scope. Check conditions, exceptions, later replacements and the exact source version. Expand with available documentation and tools; ask the owner only if they cannot resolve a consequential question. Keep one current authority per topic and put each relationship next to the rule it qualifies.
 
-[Archived sources](archive/README.md) are declared by `hivex.json` and remain available for focused reading. The former cohort/admission workflow and migration stages are history, not current runtime instructions. Existing graph snapshots and local work remain preserved with their actual uncertainty and failures; they do not certify this Markdown base.
+[Archived sources](archive/README.md) are declared by `hivex.json` and remain available for focused reading.

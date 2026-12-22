@@ -1,14 +1,14 @@
 ---
-title: Selective documentary history and preserved evidence
+title: Selective documentary history
 status: accepted
 created_at: 2026-09-11
-updated_at: 2026-10-02
+updated_at: 2026-12-22
 tags: [adr, documentation, history]
 ---
 
-# Selective documentary history and preserved evidence
+# Selective documentary history
 
-The owner accepted two changes while reviewing the project under [HiveX #17](https://github.com/H1V35/hivex/issues/17). Long ADRs mix current rules with replaced text, increasing ingestion cost and ambiguity. Keeping the derived graph only in a local store also makes each clone pay to rebuild knowledge and leaves no shared history of the interpretations used. Markdown remains authoritative; versioning a graph does not make its interpretations correct or its sources current.
+The owner accepted two changes while reviewing the project under [HiveX #17](https://github.com/H1V35/hivex/issues/17). Long ADRs mix current rules with replaced text, increasing ingestion cost and ambiguity. Keeping the then derived graph only in a local store also left no shared history. Markdown remains authoritative. The [original decision](../archive/runtime/history-contract-0.7.8.md) and [0.7.8 guide](../archive/runtime/guide-0.7.8.md) keep how that graph was shared.
 
 ## Compact current decisions, preserve accessible history
 
@@ -16,11 +16,9 @@ An author may move replaced decision text into a clearly historical Markdown arc
 
 `docs/archive/adr/` is one valid convention, not a required layout for every project. Historical sources remain explicitly available for bounded retrieval when needed. They do not enter ordinary search simply because they are accessible. HiveX must respect the project's declared source scope and report unavailable necessary evidence rather than silently omitting a dependency or treating an old rule as current. The author performs documentary compaction; HiveX does not rewrite project decisions automatically.
 
-## Share sources and retain historical execution evidence
+## Share sources
 
-Commit maintained Markdown, explicit relationships and source history together. A fresh clone can retrieve them directly, without rebuilding a graph. `archive` globs mark historical sources for explicit reading/search; the `history` field remains a compatible configuration alias and both cannot be specified together. Exclusions still govern source selection.
-
-The shared graph and local SQLite execution store belong to the retired runtime. Preserve necessary snapshots, attempts, caches, budgets and provenance in a bounded private archive outside the active worktree before retiring project integration. Do not erase failure or unknown usage, rewrite results, or reset a work item. Source-only commands never open or mutate those files. Git retains earlier shared snapshots; no active import/export or relocation engine remains. The [historical graph-sharing decision](../archive/runtime/history-contract-0.7.8.md) and [0.7.8 guide](../archive/runtime/guide-0.7.8.md) preserve the old operational contract.
+Commit maintained Markdown, explicit relationships and source history together. A fresh clone can retrieve them directly. `archive` globs mark historical sources for explicit reading/search; the `history` field remains a compatible configuration alias and both cannot be specified together. Exclusions still govern source selection.
 
 When moving or consolidating Markdown, preserve useful dates and provenance, maintain caller links and anchors, and review affected current meaning. The author performs semantic migration; HiveX does not rewrite decisions automatically. A source move changes query snapshots/cursors and must not make an old excerpt appear current.
 
@@ -30,4 +28,4 @@ When moving or consolidating Markdown, preserve useful dates and provenance, mai
 
 ## Application and qualification
 
-The [Markdown convention](../../skills/hivex/references/markdown.md#compact-an-adr-without-losing-its-history) and [history catalogue](../archive/README.md) apply the archival contract. [ADR 0014](0014-reliable-markdown-and-explicit-relationships.md) retires inferred graph sharing: the Markdown base is committed, while old snapshots and local execution evidence retain their historical meaning.
+The [Markdown convention](../../skills/hivex/references/markdown.md#compact-an-adr-without-losing-its-history) and [history catalogue](../archive/README.md) apply the archival contract. [ADR 0014](0014-reliable-markdown-and-explicit-relationships.md#retire-the-inferred-graph-runtime) governs the evidence of the retired runtime.

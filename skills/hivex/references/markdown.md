@@ -1,6 +1,6 @@
 # Recommended Markdown foundation
 
-Use this foundation when adopting HiveX. Prefer migration to its standard structure when reasonably possible, preserving and completing useful existing documents, their authority, history and links. HiveX accepts other Markdown layouts; the authority map and authored relationships guide source reading. The inferred graph runtime is retired.
+Use this foundation when adopting HiveX. Prefer migration to its standard structure when reasonably possible, preserving and completing useful existing documents, their authority, history and links. HiveX accepts other Markdown layouts; the authority map and authored relationships guide source reading.
 
 The foundation combines a clear authority map, project purpose, domain language and maintainable decisions. The bundled documentation skill guides adoption and completion; no retired planning framework or external skill set is required.
 
@@ -114,13 +114,7 @@ When migrating documentation, inventory the project-owned sources, including uns
 
 ## Recover enough context to apply a rule
 
-A search passage locates possible evidence; even a complete section does not establish all applicable rules. Use `context.complete` and its coordinates to expand incomplete results; reuse complete returned context. Before applying it, recover the complete relevant section and the document context that governs it, including scope, definitions and qualifications outside the match. Read the whole authority when those boundaries are unclear. A section or anchor range can also omit a document-wide condition. Reuse context this agent inspected in its present context while its source version is still current; another command is unnecessary only for that context. Remembered or summarised context is not inspected context. A locating search result, with its headings, excerpt and relationship kinds, is also enough to orient, not to apply. A read-only helper's verbatim quote is enough to orient, not to apply: read each rule you apply with `read` on its exact range, as the [`hivex` skill](../SKILL.md#recover-sources-before-deciding) says.
-
-Follow relevant authored links in both directions, including indirect prerequisites, exceptions and replacements, and read their applicable text. Inspect warnings, coverage and continuation; finish needed ranges and pages before treating them as inspected. Missing search matches, absent declarations and structural success do not prove there are no other applicable rules. Use the authority map, ordinary links, domain terms and available sources to resolve gaps; consult history when it explains a relevant replacement or qualification.
-
-Before acting, establish which rule applies, its scope and conditions, relevant exceptions or replacements, and how the proposed behavior respects them. Ground that interpretation in identifiable source versions and passages, distinguishing explicit rules from assumptions or unanswered questions. State it as a brief list of the applicable rules, each in words with its document, line and the owner's date, in the task's existing plan, brief or review, and in the pull request only those specific to its change; do not create a separate certificate or repeat every source. The independent reviewer checks this interpretation against the actual sources and implementation, not only a paraphrase.
-
-Expand until the consequential questions for the task are resolved by evidence, not until every repository document has been read. Apply settled decisions autonomously. If reasonable documentation and tool use cannot resolve a consequential gap, ask the owner with the sources, impact and a recommendation. No CLI result or self-reported comprehension can certify semantic completeness.
+The [`hivex` skill](../SKILL.md#recover-sources-before-deciding) states how to recover a rule with its conditions, exceptions and replacements and check that it applies. A section or anchor range can omit a document-wide condition, so read the document context that governs it too. Missing declarations are not proof that a rule has no qualifications: use the authority map, ordinary links and domain terms to resolve gaps. Expand until the task's consequential questions are resolved by evidence, not until every repository document has been read; no CLI result certifies semantic completeness.
 
 ## Compact an ADR without losing its history
 
