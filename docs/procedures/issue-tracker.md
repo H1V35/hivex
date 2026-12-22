@@ -2,7 +2,7 @@
 title: "Issues, triage and pull requests"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 tags: [workflow, issues, review]
 ---
 
@@ -22,7 +22,7 @@ Apply the [triage labels](../guidelines/triage-labels.md) consistently. Work is 
 
 Start from the current integration branch and keep changes coherent. Use the project's commit conventions; Conventional Commits provide a useful default. Prefer existing checks and native Git/tracker capabilities to an additional orchestration layer.
 
-Complete the relevant verification and independent review, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Follow CI to an actual result; a queued or skipped check is not a pass.
+Complete the relevant verification and independent review, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed, one line per check, and material limits; list only the decisions specific to the change. Follow CI to an actual result; a queued or skipped check is not a pass.
 
 The owner reserves the final merge decision for each PR. Agents prepare reviewed, passing PRs and stop before integration unless the owner explicitly approves that specific PR. Do not infer authority from a general implementation GO, readiness labels or access to the owner's GitHub credentials.
 

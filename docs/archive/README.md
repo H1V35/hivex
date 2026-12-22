@@ -2,7 +2,7 @@
 title: "Historical records"
 status: accepted
 created_at: 2026-10-01
-updated_at: 2026-12-01
+updated_at: 2026-12-22
 archived_at: 2026-10-01
 tags: [documentation, history]
 ---
@@ -22,6 +22,8 @@ The original records at Git revision `1e3768f65f901522a63e00bde51069020049e123` 
 The [0.17.1 heading ID exception](references/markdown-heading-ids-0.17.1.md) preserves, from the Markdown reference at `c592ef88f3c9bb413b2dafd9a118608b3ae979d7`, the qualification for builds with the former minimum Rust version; the owner's exact toolchain in the [Rust quality standard](../guidelines/rust-quality.md#maintained-baseline) replaces it.
 
 The [0.17.1 unresolved relations](references/unresolved-relations-0.17.1.md) preserve, from the Markdown reference and the guide at `7e96f2166b01e20f32893fda45e9a7b35ed1771e`, the rules under which a repeated anchor ID or an unresolved declaration of any source failed the whole query; the [Markdown reference](../../skills/hivex/references/markdown.md#make-relationships-explicit) and the [guide](../guide.md#navigate-authored-relationships) replace them.
+
+The [0.19.1 independent review](procedures/independent-review-0.19.1.md) preserves, from the revision its source names, the cross-vendor preference, the report schema and the coverage check; the [amendment of 2026-12-22](../adr/0012-project-foundation-and-workflow.md#amendment-owner-2026-12-22-less-paperwork-and-a-simple-independent-review) replaces them.
 
 ## Retired runtime and measurements
 

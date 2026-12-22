@@ -26,14 +26,9 @@ fn empty_project_initialization_creates_the_complete_foundation() {
     &result,
     &json!({"command":"init","modelCalls":0,"updated":[]}),
   );
-  for file in [
-    "AGENTS.md",
-    "hivex.json",
-    ".gitignore",
-    "docs/procedures/independent-review.schema.json",
-  ]
-  .into_iter()
-  .chain(DATED_TEMPLATES)
+  for file in ["AGENTS.md", "hivex.json", ".gitignore"]
+    .into_iter()
+    .chain(DATED_TEMPLATES)
   {
     assert!(list(&result, "created").contains(&json!(file)));
     assert_ne!(fs::read(p.path(file)).unwrap().len(), 0);
@@ -110,18 +105,12 @@ fn empty_project_initialization_creates_the_complete_foundation() {
 }
 
 #[test]
-fn initialization_copies_bundled_non_markdown_templates_and_ignores_local_state() {
+fn initialization_ignores_local_state() {
   let p = Project::new();
   p.ok(&["init"]);
   assert_eq!(
     fs::read_to_string(p.path(".gitignore")).unwrap(),
-    "/.hivex/\n/.reviews/\n"
-  );
-  assert_eq!(
-    fs::read(p.path("docs/procedures/independent-review.schema.json")).unwrap(),
-    include_bytes!(
-      "../../skills/hivex/assets/project/docs/procedures/independent-review.schema.json"
-    ),
+    "/.hivex/\n"
   );
 }
 
@@ -133,19 +122,16 @@ fn initialization_keeps_existing_ignore_rules_unless_a_later_negation_follows() 
       format!("node_modules{newline}!.env.example{newline}/.hivex/{newline}.env*.local{newline}");
     p.write(".gitignore", &ignore);
     p.ok(&["init"]);
-    assert_eq!(
-      fs::read_to_string(p.path(".gitignore")).unwrap(),
-      format!("{ignore}/.reviews/{newline}")
-    );
+    assert_eq!(fs::read_to_string(p.path(".gitignore")).unwrap(), ignore);
     subset(&p.ok(&["init"]), &json!({"created":[],"updated":[]}));
 
     let p = Project::new();
-    let ignore = format!("/.hivex/{newline}/.reviews/{newline}!.env.example{newline}");
+    let ignore = format!("/.hivex/{newline}!.env.example{newline}");
     p.write(".gitignore", &ignore);
     p.ok(&["init"]);
     assert_eq!(
       fs::read_to_string(p.path(".gitignore")).unwrap(),
-      format!("{ignore}/.hivex/{newline}/.reviews/{newline}")
+      format!("{ignore}/.hivex/{newline}")
     );
     subset(&p.ok(&["init"]), &json!({"created":[],"updated":[]}));
   }
@@ -723,7 +709,7 @@ fn initialization_refuses_symlinks_and_conflicting_nested_ignores_atomically() {
     );
     assert_eq!(
       fs::read_to_string(p.path(".gitignore")).unwrap(),
-      "/.hivex/\r\n/.reviews/\r\n"
+      "/.hivex/\r\n"
     );
     subset(&p.ok(&["init"]), &json!({"created":[],"updated":[]}));
     assert_eq!(
