@@ -13,7 +13,7 @@ Up to 0.19.1 the foundation preferred a reviewer from another vendor, launched i
 
 The text below is quoted from the source revision, with its links pinned to it.
 
-## Rules in the skills
+## Rules in the skills and tracker
 
 `hivex-review`:
 
@@ -24,6 +24,10 @@ The text below is quoted from the source revision, with its links pinned to it.
 > The PR lists the decisions it applies, each in words with its document, line and the owner's date, under a heading in the tracker's language. That list covers every area the diff touches; a PR whose list leaves an area uncovered is not ready.
 
 > Follow CI to an actual result and confirm the independent review covers the revision being integrated under the project's engineering policy, checked the decision list's coverage and names in its verification the HiveX commands the reviewer ran in the session that reviewed that revision.
+
+The tracker procedure, where the review came before the pull request:
+
+> Complete the relevant verification and independent review, then open a clear PR linked to its issue.
 
 ## Reviewer profiles
 
