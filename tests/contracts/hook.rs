@@ -198,6 +198,10 @@ fn a_session_is_denied_edits_until_it_recovers_with_hivex() {
     "{ hivex search topic; }",
     "env -u HOME hivex search topic",
     "/usr/bin/time -p hivex search topic",
+    // A `#` that opens no comment, or whose comment ends with its substitution.
+    "while read -r file; do file=${file%% #*}; hivex read \"$file\"; done < list.txt",
+    "[[ $title =~ ^(#|$) ]] || hivex search topic",
+    "x=`git status # it's`; hivex search topic",
   ] {
     let p = Project::new();
     let start = hook(&p, &claude_start("startup"));
@@ -232,6 +236,16 @@ fn a_session_is_denied_edits_until_it_recovers_with_hivex() {
   powershell["tool_name"] = json!("PowerShell");
   hook(&p, &powershell);
   assert_eq!(hook(&p, &claude_write()), Value::Null);
+  // A block comment ends at `#>`.
+  let p = Project::new();
+  let mut publish = claude_bash("PreToolUse", "<# it's ready #>; git commit -F notes.md");
+  let mut recover = claude_bash("PostToolUse", "<# it's first #>; hivex search topic");
+  for event in [&mut publish, &mut recover] {
+    event["tool_name"] = json!("PowerShell");
+  }
+  assert!(denied(&hook(&p, &publish)));
+  hook(&p, &recover);
+  assert_eq!(hook(&p, &publish), Value::Null);
   // Only a command in command position recovers, not the same words in an argument.
   let p = Project::new();
   for text in [
@@ -241,6 +255,9 @@ fn a_session_is_denied_edits_until_it_recovers_with_hivex() {
     "ls # hivex search topic; hivex search topic",
     "echo a#b; echo do hivex search topic",
     "command -v hivex search",
+    "sudo -l hivex search topic",
+    "sudo -n --list hivex search topic",
+    "printf '%s\\n' ${line%% #*} 'notes\nhivex search topic'",
     "timeout hivex search topic",
   ] {
     hook(&p, &claude_bash("PostToolUse", text));
@@ -329,6 +346,18 @@ fn reads_searches_and_other_commands_are_never_denied() {
     "{ git commit -F notes.md; }",
     "sudo -nu owner git commit -F notes.md",
     "sudo -uowner env -i A=1 git commit -F notes.md",
+    "sudo -ulola git commit -F notes.md",
+    // A `#` that opens no comment hides nothing.
+    "line=${line%% #*}; git commit -F notes.md",
+    "echo ${T:-issue #12}; git commit -F notes.md",
+    "[[ $title =~ ^(#|$) ]] || git commit -m \"$title\"",
+    "[[ $title =~ ^( #|$) ]] || git commit -m \"$title\"",
+    "x=`git status #c`; git commit -F notes.md",
+    "echo $((#x)); git commit -F notes.md",
+    "echo $(( #x )); git commit -F notes.md",
+    "ls (#i)readme*; gh pr create --fill",
+    // Nor does one that does: a missed call costs more than an extra retrieval.
+    "ls # then; git commit -F notes.md",
   ] {
     assert!(
       denied(&hook(&p, &claude_bash("PreToolUse", command))),

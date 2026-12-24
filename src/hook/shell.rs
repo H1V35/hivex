@@ -56,12 +56,12 @@ pub fn runs_hook(line: &str, escapes: bool) -> bool {
     None if !escapes && line.starts_with(['"', '\'']) => return false,
     _ => line,
   };
-  matches!(Words::split(line, escapes).as_slice(), [words] if words.len() == 2 && program(&words[0]) == "hivex" && words[1] == "hook")
+  matches!(Words::split(line, escapes, true).as_slice(), [words] if words.len() == 2 && program(&words[0]) == "hivex" && words[1] == "hook")
 }
 
 /// Whether `line` runs `hivex search`, `hivex read` or `hivex relations`.
 pub fn recovers(line: &str, escapes: bool) -> bool {
-  programs(line, escapes).any(|(name, arguments)| {
+  programs(line, escapes, true).any(|(name, arguments)| {
     name == "hivex"
       && arguments
         .first()
@@ -69,16 +69,19 @@ pub fn recovers(line: &str, escapes: bool) -> bool {
   })
 }
 
-/// Whether `line` runs `git commit` or `gh pr create`.
+/// Whether `line` runs `git commit` or `gh pr create`. It is read with and without comments, so a
+/// `#` wrongly taken for a comment never hides a call from the gate.
 pub fn publishes(line: &str, escapes: bool) -> bool {
-  programs(line, escapes).any(|(name, arguments)| match name.as_str() {
-    "git" => git_subcommand(&arguments) == Some("commit"),
-    "gh" => {
-      let mut words = arguments.iter().filter(|word| !word.starts_with('-'));
-      words.next().is_some_and(|word| word == "pr")
-        && words.next().is_some_and(|word| word == "create")
-    }
-    _ => false,
+  [true, false].into_iter().any(|comments| {
+    programs(line, escapes, comments).any(|(name, arguments)| match name.as_str() {
+      "git" => git_subcommand(&arguments) == Some("commit"),
+      "gh" => {
+        let mut words = arguments.iter().filter(|word| !word.starts_with('-'));
+        words.next().is_some_and(|word| word == "pr")
+          && words.next().is_some_and(|word| word == "create")
+      }
+      _ => false,
+    })
   })
 }
 
@@ -98,14 +101,20 @@ fn git_subcommand(arguments: &[String]) -> Option<&str> {
 }
 
 /// Each simple command's program, without its directory or `.exe`, and its arguments.
-fn programs(line: &str, escapes: bool) -> impl Iterator<Item = (String, Vec<String>)> {
-  Words::split(line, escapes).into_iter().filter_map(|words| {
-    let start = command_start(&words)?;
-    Some((
-      program(&words[start]).to_owned(),
-      words[start + 1..].to_vec(),
-    ))
-  })
+fn programs(
+  line: &str,
+  escapes: bool,
+  comments: bool,
+) -> impl Iterator<Item = (String, Vec<String>)> {
+  Words::split(line, escapes, comments)
+    .into_iter()
+    .filter_map(|words| {
+      let start = command_start(&words)?;
+      Some((
+        program(&words[start]).to_owned(),
+        words[start + 1..].to_vec(),
+      ))
+    })
 }
 
 /// Where the command that `words` run starts, after shell keywords, variable assignments and
@@ -130,12 +139,11 @@ fn command_start(words: &[String]) -> Option<usize> {
 
 impl Wrapper {
   /// How many of the words after the wrapper are its own: its options with their values and the
-  /// limit of `timeout` or the subcommand of `rtk`. `None` when it only describes the command, as
-  /// `command -v` does.
+  /// limit of `timeout` or the subcommand of `rtk`. `None` when it only describes the command.
   fn own_words(&self, words: &[String]) -> Option<usize> {
     let mut count = 0;
     while let Some(option) = words.get(count).filter(|word| word.starts_with('-')) {
-      if self.name == "command" && option.contains(['v', 'V']) {
+      if self.describes(option) {
         return None;
       }
       count += if self.takes_next(option) { 2 } else { 1 };
@@ -147,6 +155,24 @@ impl Wrapper {
       _ => false,
     };
     Some(count + usize::from(positional))
+  }
+
+  /// Whether `option` makes the wrapper describe the command instead of running it: `command -v`
+  /// and `sudo -l`.
+  fn describes(&self, option: &str) -> bool {
+    let letters = match self.name {
+      "command" => "vV",
+      "sudo" => "l",
+      _ => return false,
+    };
+    if option.starts_with("--") {
+      return option == "--list";
+    }
+    // The letters after one that takes a value are that value, as in `-ulola`.
+    option
+      .chars()
+      .take_while(|letter| !self.short.contains(*letter))
+      .any(|letter| letters.contains(letter))
   }
 
   /// Whether the value of `option` is the next word: `-u name` and `-nu name`, not `-uname`.
@@ -219,18 +245,30 @@ struct Words {
   word: Option<String>,
   quote: Option<char>,
   escapes: bool,
+  /// Whether to leave out comments.
+  comments: bool,
+  /// The character before the current one.
+  previous: Option<char>,
+  /// How many `${` are open, inside which `#` is an operator or text.
+  expansions: usize,
+  /// Whether a Bash backtick substitution is open.
+  substitution: bool,
   /// Delimiters of the here-documents whose bodies start on the next line, and whether `<<-` lets
   /// their lines start with tabs.
   documents: Vec<(String, bool)>,
 }
 
 impl Words {
-  fn split(line: &str, escapes: bool) -> Vec<Vec<String>> {
+  fn split(line: &str, escapes: bool, comments: bool) -> Vec<Vec<String>> {
     let mut words = Self {
       commands: vec![Vec::new()],
       word: None,
       quote: None,
       escapes,
+      comments,
+      previous: None,
+      expansions: 0,
+      substitution: false,
       documents: Vec::new(),
     };
     let mut characters = line.chars();
@@ -239,6 +277,7 @@ impl Words {
         Some(quote) => words.quoted(quote, character, &mut characters),
         None => words.unquoted(character, &mut characters),
       }
+      words.previous = Some(character);
     }
     words.end_word();
     words.commands
@@ -263,19 +302,51 @@ impl Words {
       // A backslash before a line break continues the line.
       '\\' if self.escapes => self.push(rest.next().filter(|c| *c != '\n')),
       '<' if rest.as_str().starts_with('<') => self.here_document(rest),
-      // A comment ends before its line break, which still ends the command.
-      '#' if self.word.is_none() => {
+      '<' if !self.escapes && self.comments && rest.as_str().starts_with('#') => {
         let text = rest.as_str();
-        *rest = text[text.find('\n').unwrap_or(text.len())..].chars();
+        *rest = text.split_once("#>").map_or("", |(_, after)| after).chars();
       }
+      '#' if self.starts_comment() => self.skip_comment(rest),
       '\n' => {
         self.separate();
         self.skip_documents(rest);
       }
       ';' | '&' | '|' | '(' | ')' | '\r' => self.separate(),
       _ if character.is_whitespace() => self.end_word(),
-      _ => self.push(Some(character)),
+      _ => {
+        self.nest(character);
+        self.push(Some(character));
+      }
     }
+  }
+
+  /// Follows the `${…}` and backtick substitutions that `character` opens or closes.
+  fn nest(&mut self, character: char) {
+    match character {
+      '{' if self.previous == Some('$') => self.expansions += 1,
+      '}' => self.expansions = self.expansions.saturating_sub(1),
+      '`' if self.escapes => self.substitution = !self.substitution,
+      _ => {}
+    }
+  }
+
+  /// Whether a `#` here opens a comment: at the start of a word, after a blank, a line break or
+  /// `;`, and outside `${…}`. After any other character, such as in `^(#|$)`, it is text.
+  fn starts_comment(&self) -> bool {
+    self.comments
+      && self.word.is_none()
+      && self.expansions == 0
+      && self
+        .previous
+        .is_none_or(|character| character == ';' || character.is_whitespace())
+  }
+
+  /// Skips a comment up to its line break, which still ends the command, or to the backtick that
+  /// closes the substitution it is in.
+  fn skip_comment(&self, rest: &mut Chars) {
+    let text = rest.as_str();
+    let end = text.find(|c| c == '\n' || c == '`' && self.substitution);
+    *rest = text[end.unwrap_or(text.len())..].chars();
   }
 
   /// Reads `<<` or `<<-` and its delimiter; `<<<` is a here-string, whose word stays an argument.
