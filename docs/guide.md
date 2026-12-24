@@ -2,7 +2,7 @@
 title: "HiveX guide"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 tags: [cli, retrieval, adoption]
 ---
 
@@ -152,7 +152,7 @@ Documents need no Git repository or committed revision. Keep them at their real 
 }
 ```
 
-Without configuration, HiveX selects Markdown under the project. Dependencies, Git metadata, generated directories (`vendor`, `dist`, `build`, Rust `target`), private dot directories and retained state are skipped. Explicit include/archive patterns can name generated documentation directories when that scope is intended. Explicit documentation directories can be selected; symlinks, protected directories and scope escapes are rejected. `exclude` wins over `archive`. The old `history` configuration field remains compatible; specifying both `history` and `archive` is invalid. Legacy `collections` configuration requires migration. Archive membership marks history explicitly rather than changing what its original status meant.
+Without configuration, HiveX selects Markdown under the project. Dependencies, Git metadata, generated directories (`vendor`, `dist`, `build`, Rust `target`), private dot directories and retained state are skipped. Explicit include/archive patterns can name generated documentation directories when that scope is intended. Explicit documentation directories can be selected; symlinks, protected directories and scope escapes are rejected. Only the directories an include or archive pattern can reach, and no `exclude` pattern ending in `/**` covers, are opened: an unreadable one among them, or a symlink whose path could hold selected sources, is a warning that makes coverage partial, and anything elsewhere is not. A pattern with a `/` inside `{…}` counts as reaching every directory; write its alternates as separate patterns to narrow it. `exclude` wins over `archive`. The old `history` configuration field remains compatible; specifying both `history` and `archive` is invalid. Legacy `collections` configuration requires migration. Archive membership marks history explicitly rather than changing what its original status meant.
 
 Patterns treat `/` as a separator: `*`, `?` and character classes never match it. Outside `{…}` alternates, `**` spans directories only as a whole path component, as in `docs/**/*.md`; inside a component, as in `docs**b.md`, it is two `*` and does not cross `/`. Each alternate is parsed on its own, so one that starts with `**/` spans directories even when text precedes the braces: `docs{**/,tmp/}README.md` selects `docs/adr/README.md` and also `docsREADME.md`. Version 0.18.0 moves to `globset` 0.4.22, which changes three things for patterns with brackets or nested alternates ([#288](https://github.com/H1V35/hivex/issues/288)):
 
@@ -177,7 +177,7 @@ All operations use current working-copy sources without model calls or graph/SQL
 
 ### Search source passages
 
-`search <query>` uses deterministic SQLite FTS5/BM25 in memory over the original nonoverlapping 32-line lexical windows. It tokenizes Unicode terms after lowercase/NFKC normalization and searches with OR semantics. Keeping those ranking units avoids penalizing useful terms merely because their section is longer. Titles are not copied into every window. Ranking is lexical relevance, not semantic approval.
+`search <query>` uses deterministic SQLite FTS5/BM25 in memory over the original nonoverlapping 32-line lexical windows. It tokenizes Unicode terms after the same lowercase/NFKC normalization of the sources and the query, so `3ª` also matches `3a`, `m²` matches `m2` and a ligature copied from a PDF matches its letters, and searches with OR semantics. Keeping those ranking units avoids penalizing useful terms merely because their section is longer. Titles are not copied into every window. Ranking is lexical relevance, not semantic approval.
 
 For each match, the shared Markdown parser identifies the sections touched by its window, including child subsections through the next same-or-higher heading. The smallest contiguous range covering those sections and the original match is returned when it fits 8192 UTF-8 bytes. It may include several adjacent sections. Larger context retains the original complete lexical window with coordinates for further reading. Expansion never narrows away text from the ranked match. Identical expanded ranges are returned once with their best original score; distinct larger-window loci remain available. Returned context ranges can still overlap, so reuse already read text. Fenced code and quoted/list headings do not create section boundaries. No related document or whole corpus is expanded automatically.
 
@@ -211,7 +211,7 @@ The [authored relationship contract v1](../skills/hivex/references/markdown.md#m
 
 ### Read exact sources
 
-`sources` lists source metadata with `--limit`, `--max-bytes` and snapshot-bound `--cursor`. `read <document> --from <line> --to <line>` returns exact source text and version. Read's `--max-bytes` bounds the text payload on complete line boundaries; metadata remains additional. Inspect `truncated` and `continuation`, and continue when needed. Reading an archived document explicitly preserves its historical flag.
+`sources` lists source metadata with `--limit`, `--max-bytes` and snapshot-bound `--cursor`. `read <document> --from <line> --to <line>` returns exact source text and version. Read's `--max-bytes` bounds the text payload on complete line boundaries; metadata remains additional. Inspect `truncated` and `continuation`, and continue when needed: with `reason` `max-bytes` the requested range was cut, and `from` and `to` are what remains of it; with `range` it is complete, and they are the rest of the source. Reading an archived document explicitly preserves its historical flag.
 
 `--if-changed <version>` passes the version the caller already holds, such as one received in a handoff or read before a review delta. When the source still has that version, `read` validates the range and returns `unchanged: true` with the source's `id`, `hash` and current `historical` flag, the requested `lineStart` and `lineEnd`, and no `text`; otherwise it reads as usual, with `unchanged: false`. HiveX keeps no record of what was read: the caller holds the version. A value that is not a 64-character lowercase hexadecimal version is `INVALID_ARGUMENT`.
 

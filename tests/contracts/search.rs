@@ -108,6 +108,37 @@ fn source_search_pages_bind_options_versions_and_json_byte_budget() {
 }
 
 #[test]
+fn text_and_query_written_alike_match_in_any_compatible_form() {
+  let p = Project::new();
+  // Each source holds one spelling, so a query cannot match through its other words.
+  let sources = [
+    ("ordinal.md", "La 3ª planta", &["3ª", "3a"][..]),
+    ("masculine.md", "El 5º piso", &["5º", "5o"]),
+    ("square.md", "Mide 40 m²", &["m²", "m2"]),
+    (
+      "ligature.md",
+      "Una o\u{fb01}cina",
+      &["o\u{fb01}cina", "oficina"],
+    ),
+    ("plain.md", "Un final", &["\u{fb01}nal", "final"]),
+    ("dotted.md", "Desde İstanbul", &["İstanbul", "istanbul"]),
+    ("uncomposed.md", "La media x\u{304}a", &["x\u{304}a", "xa"]),
+  ];
+  for (document, text, _) in sources {
+    p.write(document, format!("# Title\n{text}\n"));
+  }
+  for (document, text, queries) in sources {
+    for query in queries {
+      let result = p.ok(&["search", query]);
+      assert_eq!(result["totalMatches"], 1, "{query}: {result}");
+      assert_eq!(result["matches"][0]["document"], document, "{query}");
+      let returned = result["matches"][0]["text"].as_str().unwrap();
+      assert!(returned.contains(text), "{query}: {returned}");
+    }
+  }
+}
+
+#[test]
 fn many_short_or_blank_lines_use_bounded_search_windows() {
   let p = Project::new();
   p.write("blank.md", "\n".repeat(16 * 1024 * 1024));

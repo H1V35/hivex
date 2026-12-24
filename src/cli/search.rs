@@ -27,7 +27,7 @@ pub fn command(args: &[String]) -> Result<Value> {
   let locating = arguments.flag("locate");
   let project = load_project(arguments.root())?;
   let mut options = json!([
-    "context-v1",
+    "context-v2",
     project.snapshot,
     query,
     sources,

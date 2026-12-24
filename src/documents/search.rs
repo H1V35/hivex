@@ -145,11 +145,19 @@ pub struct SearchResult {
   pub total: usize,
 }
 
-/// Distinct lowercase NFKC letter/number terms, in query order.
+/// The form in which both the indexed text and the query are compared.
+fn normalized(text: &str) -> String {
+  text.to_lowercase().nfkc().collect()
+}
+
+/// Distinct normalized letter/number terms, in query order. A term keeps the combining
+/// diacritics that compose with no letter, as the unicode61 tokenizer does.
 fn search_terms(text: &str) -> Vec<String> {
   static TERM: OnceLock<Regex> = OnceLock::new();
-  let term = TERM.get_or_init(|| Regex::new(r"[\p{L}\p{N}]+").expect("valid term expression"));
-  let normalized: String = text.to_lowercase().nfkc().collect();
+  let term = TERM.get_or_init(|| {
+    Regex::new(r"[\p{L}\p{N}][\p{L}\p{N}\u{300}-\u{36F}]*").expect("valid term expression")
+  });
+  let normalized = normalized(text);
   let mut seen = HashSet::new();
   term
     .find_iter(&normalized)
@@ -424,7 +432,7 @@ fn index_document(
       context_bytes.start,
       context_bytes.end,
       context_bytes.len() <= MAX_CONTEXT_BYTES,
-      content
+      normalized(content)
     ])?;
   }
   Ok(())

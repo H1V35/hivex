@@ -24,6 +24,9 @@ struct Pattern {
   /// Prefix matchers ending at each literal hidden or generated directory
   /// segment, which opt that directory back into discovery.
   directories: Vec<(String, GlobMatcher)>,
+  /// A matcher per path segment, up to the first that may span several (`**`, or an
+  /// alternate or class cut by `/`), which is `None`.
+  segments: Vec<Option<GlobMatcher>>,
 }
 
 impl Pattern {
@@ -41,11 +44,21 @@ impl Pattern {
         Some(((*segment).to_owned(), prefix.compile_matcher()))
       })
       .collect();
+    let segments = segments
+      .iter()
+      .map(|segment| {
+        let single = (!segment.contains("**"))
+          .then(|| glob(segment).ok())
+          .flatten();
+        single.map(|segment| segment.compile_matcher())
+      })
+      .collect();
     Ok(Self {
       source,
       matcher,
       negated,
       directories,
+      segments,
     })
   }
 
@@ -59,6 +72,20 @@ impl Pattern {
       .directories
       .iter()
       .any(|(segment, prefix)| segment == name && prefix.is_match(path))
+  }
+
+  /// Whether this pattern could match a path below the directory `path`; true when in doubt.
+  fn reaches(&self, path: &str) -> bool {
+    let mut names = path.split('/');
+    for segment in &self.segments {
+      let (Some(segment), Some(name)) = (segment, names.next()) else {
+        return true;
+      };
+      if !segment.is_match(name) {
+        return self.negated;
+      }
+    }
+    self.negated
   }
 }
 
@@ -242,6 +269,12 @@ impl Config {
     self.excluded_trees.matches(&format!("{path}/"))
   }
 
+  /// Whether the directory `path` can hold selected sources.
+  fn reaches(&self, path: &str) -> bool {
+    let mut patterns = self.include.0.iter().chain(&self.archive.0);
+    !self.skips_tree(path) && patterns.any(|pattern| pattern.reaches(path))
+  }
+
   /// Classify a discovered file: `None` when unselected, otherwise whether it is historical.
   fn classify(&self, path: &str) -> Option<bool> {
     if !is_markdown_path(path) || self.exclude.matches(path) {
@@ -279,7 +312,8 @@ pub fn relative_path(root: &Path, path: &Path) -> String {
 
 /// Walk `root` in collation order, returning selected Markdown sorted by path:
 /// current sources first, then historical ones. Unreadable directories and
-/// symbolic links become warnings instead of silent omissions.
+/// symbolic links that could hold selected sources become warnings instead of
+/// silent omissions; directories that cannot are not opened.
 pub fn discover(root: &Path, config: &Config, warnings: &mut Vec<Warning>) -> Vec<Candidate> {
   let mut candidates = Vec::new();
   walk(root, (root, config), &mut candidates, warnings);
@@ -332,13 +366,15 @@ fn walk(
       continue;
     };
     if file_type.is_symlink() {
-      warnings.push(Warning {
-        path,
-        message: "Skipped symbolic link".to_owned(),
-      });
+      if config.reaches(&path) || config.classify(&path).is_some() {
+        warnings.push(Warning {
+          path,
+          message: "Skipped symbolic link".to_owned(),
+        });
+      }
       continue;
     }
-    if file_type.is_dir() && !config.skips_tree(&path) {
+    if file_type.is_dir() && config.reaches(&path) {
       walk(&absolute_path, scope, candidates, warnings);
       continue;
     }

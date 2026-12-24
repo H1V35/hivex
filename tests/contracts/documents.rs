@@ -283,7 +283,12 @@ fn source_range_boundaries_preserve_separators_and_unicode() {
     ),
     (
       vec!["--max-bytes", "36"],
-      json!({"text":"\u{feff}# Title\rLine 😀\r\nThird é","lineEnd":3,"truncated":true,"continuation":{"from":4,"reason":"max-bytes"}}),
+      json!({"text":"\u{feff}# Title\rLine 😀\r\nThird é","lineEnd":3,"truncated":true,"continuation":{"from":4,"to":4,"reason":"max-bytes"}}),
+    ),
+    // A cut range resumes to the end it was asked for, not to the end of the source.
+    (
+      vec!["--to", "3", "--max-bytes", "12"],
+      json!({"lineEnd":1,"truncated":true,"continuation":{"from":2,"to":3,"reason":"max-bytes"}}),
     ),
   ] {
     let mut command = vec!["read", "mixed.md"];
@@ -460,6 +465,53 @@ fn selecting_nested_generated_docs_does_not_open_a_root_build_tree() {
   let excluded = p.ok(&["sources"]);
   assert_eq!(paths(&excluded), ["other.md"]);
   assert_eq!(excluded["warnings"].as_array().unwrap().len(), 0);
+}
+
+// Symbolic links need extra privileges on Windows.
+#[cfg(unix)]
+#[test]
+fn only_links_that_could_hold_selected_sources_make_coverage_partial() {
+  let p = Project::new();
+  p.write("docs/guide.md", "# Guide\n");
+  p.write("other/notes.md", "# Notes\n");
+  symlink("missing", p.path("link")).unwrap();
+  symlink("missing", p.path("README.md")).unwrap();
+  symlink("missing", p.path("docs/shared")).unwrap();
+  for index in 0..400 {
+    symlink("missing", p.path(&format!("other/dependency-link-{index}"))).unwrap();
+  }
+  let linked = |config: serde_json::Value| -> Vec<String> {
+    p.json("hivex.json", &config);
+    let search = p.ok(&["search", "guide"]);
+    let warnings = list(&search, "warnings");
+    let coverage = if warnings.is_empty() {
+      "selected-sources"
+    } else {
+      "partial"
+    };
+    assert_eq!(search["coverage"], coverage, "{config}");
+    assert_eq!(search["totalMatches"], 1, "{config}");
+    let paths = warnings.iter().map(|warning| &warning["path"]);
+    paths
+      .map(|path| path.as_str().unwrap().to_owned())
+      .collect()
+  };
+  assert_eq!(linked(json!({"include":["docs/*.md"]})), [""; 0]);
+  assert_eq!(linked(json!({"include":["docs/**/*.md"]})), ["docs/shared"]);
+  // A selected file, an archive, and alternates across `/`, which may reach any directory but an
+  // excluded one.
+  assert_eq!(
+    linked(json!({"include":["docs/*.md","README.md"]})),
+    ["README.md"]
+  );
+  assert_eq!(
+    linked(json!({"include":["docs/*.md"],"archive":["link/old/*.md"]})),
+    ["link"]
+  );
+  assert_eq!(
+    linked(json!({"include":["{docs/shared,docs}/*.md"],"exclude":["other/**","link/**"]})),
+    ["docs/shared", "README.md"]
+  );
 }
 
 // Symbolic links need extra privileges on Windows.
