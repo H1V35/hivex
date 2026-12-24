@@ -290,8 +290,37 @@ fn the_pinned_release_is_enforced_by_init_and_update_and_reported_elsewhere() {
     &p.error(&["update"]),
     &json!({"error":{"code":"VERSION_MISMATCH","details":{"installed":VERSION,"pinned":"99.0.0"}}}),
   );
-  p.write("hivex.json", r#"{"version":"latest"}"#);
-  assert_eq!(p.error(&["update"])["error"]["code"], "INVALID_CONFIG");
+  // `+1.2.3` and `01.2.3` parse as numbers but name no release tag to install.
+  for invalid in ["latest", "+1.2.3", "01.2.3", "1.2"] {
+    p.json("hivex.json", &json!({"version": invalid}));
+    for command in ["init", "update"] {
+      let code = &p.error(&[command])["error"]["code"];
+      assert_eq!(code, "INVALID_CONFIG", "{command} {invalid}");
+    }
+  }
+}
+
+#[test]
+fn update_changes_only_the_version_of_the_configuration() {
+  let p = Project::new();
+  p.ok(&["init"]);
+  for (before, after) in [
+    (
+      "\u{feff}{ \"include\": [\"docs/**/*.md\", \"0.0.1\"],\r\n\t\"version\" : \"0.0.1\" }",
+      format!(
+        "\u{feff}{{ \"include\": [\"docs/**/*.md\", \"0.0.1\"],\r\n\t\"version\" : \"{VERSION}\" }}"
+      ),
+    ),
+    (
+      "{\n    \"include\": [\"docs/**/*.md\"]\n}",
+      format!("{{\n    \"version\": \"{VERSION}\",\n    \"include\": [\"docs/**/*.md\"]\n}}"),
+    ),
+    ("{}", format!("{{\"version\": \"{VERSION}\"}}")),
+  ] {
+    p.write("hivex.json", before);
+    p.ok(&["update"]);
+    assert_eq!(fs::read_to_string(p.path("hivex.json")).unwrap(), after);
+  }
 }
 
 /// A stand-in host CLI that records its arguments, prints `listing` for `plugin list` and exits
