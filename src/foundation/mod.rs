@@ -97,7 +97,7 @@ fn skill_name(path: &str) -> &str {
 /// A host CLI and the idempotent steps it runs for the ponytail plugin.
 type HostSteps = (&'static str, &'static [&'static [&'static str]]);
 
-/// `init` installs ponytail only where `plugin list --json` does not show it.
+/// `init` installs ponytail only where the host's plugin listing does not show it.
 const PONYTAIL_INSTALL: [HostSteps; 2] = [
   (
     "claude",
@@ -1087,7 +1087,13 @@ fn install_status(host: &str, steps: &[&[&str]]) -> &'static str {
   // shortcut: finds the plugin id in the JSON listing; parse it if a host changes that format.
   let listed =
     |output: &Output| String::from_utf8_lossy(&output.stdout).contains("\"ponytail@ponytail\"");
-  match run_host(host, &["plugin", "list", "--json"]) {
+  // Without a marketplace, Codex downloads its whole remote catalog, which can take minutes (#288).
+  let listing: &[&str] = if host == "codex" {
+    &["plugin", "list", "--marketplace", "ponytail", "--json"]
+  } else {
+    &["plugin", "list", "--json"]
+  };
+  match run_host(host, listing) {
     Ok(output) if output.status.success() && listed(&output) => "current",
     Ok(output) if output.status.success() => update_status(host, steps),
     Ok(_) => "failed",
