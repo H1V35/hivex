@@ -330,15 +330,16 @@ impl Words {
     }
   }
 
-  /// Whether a `#` here opens a comment: at the start of a word, after a blank, a line break or
-  /// `;`, and outside `${…}`. After any other character, such as in `^(#|$)`, it is text.
+  /// Whether a `#` here opens a comment: at the start of a word, after a blank, `;` or a line
+  /// break, also one that a backslash continues, and outside `${…}`. After any other character,
+  /// such as in `^(#|$)`, it is text.
   fn starts_comment(&self) -> bool {
     self.comments
       && self.word.is_none()
       && self.expansions == 0
       && self
         .previous
-        .is_none_or(|character| character == ';' || character.is_whitespace())
+        .is_none_or(|character| matches!(character, ';' | '\\') || character.is_whitespace())
   }
 
   /// Skips a comment up to its line break, which still ends the command, or to the backtick that

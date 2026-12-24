@@ -22,7 +22,7 @@ Apply the [triage labels](../guidelines/triage-labels.md) consistently. Work is 
 
 Start from the current integration branch. Use the project's commit conventions; Conventional Commits provide a useful default. Prefer existing checks and native Git/tracker capabilities to an additional orchestration layer.
 
-Complete the relevant verification, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Have it [independently reviewed](independent-review.md) before integration. Follow CI to an actual result; a queued or skipped check is not a pass.
+Complete the relevant verification, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Neither PRs nor commits carry a link to the Claude session or thread that prepared them, because the repository is public and nobody else can use it; those from before that date keep theirs (owner, 2026-12-24, #288: [PRs](https://github.com/H1V35/hivex/issues/288#issuecomment-8027812391) and [commits](https://github.com/H1V35/hivex/issues/288#issuecomment-8028049706)). Have it [independently reviewed](independent-review.md) before integration. Follow CI to an actual result; a queued or skipped check is not a pass.
 
 The owner reserves the final merge decision for each PR. Agents prepare reviewed, passing PRs and stop before integration unless the owner explicitly approves that specific PR. Do not infer authority from a general implementation GO, readiness labels or access to the owner's GitHub credentials.
 
