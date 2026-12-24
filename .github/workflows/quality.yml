@@ -2,8 +2,7 @@ name: Quality
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
+  # Not on pushes to main: the ruleset merges only an up-to-date branch, whose content this already tested.
   pull_request:
 
 permissions:

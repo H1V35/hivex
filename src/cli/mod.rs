@@ -7,7 +7,7 @@ mod search;
 
 use crate::error::{HiveXError, Result};
 use arguments::{Arguments, invalid};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::io::Read;
 use std::path::Path;
 
@@ -33,6 +33,9 @@ fn command(args: &[String]) -> Result<Value> {
     return Ok(serde_json::from_str(include_str!("help.json"))?);
   };
   match command.as_str() {
+    "--version" if args.len() == 1 => {
+      Ok(json!({"application": "hivex", "version": env!("CARGO_PKG_VERSION")}))
+    }
     "sources" => documents::sources(args),
     "read" => documents::read(args),
     "search" => search::command(args),
@@ -48,7 +51,7 @@ fn command(args: &[String]) -> Result<Value> {
       ))
     }
     _ => Err(invalid(
-      "Use sources, read, search, relations, check, init, update or hook; see --help",
+      "Use sources, read, search, relations, check, init, update, hook or --version; see --help",
     )),
   }
 }
