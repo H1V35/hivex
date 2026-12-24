@@ -431,7 +431,7 @@ fn init_installs_missing_ponytail_and_update_refreshes_every_host() {
     calls,
     [
       "claude plugin list --json",
-      "codex plugin list --json",
+      "codex plugin list --marketplace ponytail --json",
       "codex plugin marketplace add DietrichGebert/ponytail",
       "codex plugin add ponytail@ponytail",
     ]
@@ -463,7 +463,7 @@ fn a_failing_host_stops_at_its_first_step() {
   ]);
   let (plugins, calls) = with_hosts(&p, &bin, "init");
   assert_eq!(plugins, failed);
-  assert_eq!(calls, ["codex plugin list --json"]);
+  assert_eq!(calls, ["codex plugin list --marketplace ponytail --json"]);
   let (plugins, calls) = with_hosts(&p, &bin, "update");
   assert_eq!(plugins, failed);
   assert_eq!(
@@ -729,7 +729,11 @@ fn a_host_that_does_not_finish_is_stopped_and_the_other_still_runs() {
   for (command, calls) in [
     (
       "init",
-      ["claude plugin list --json", "codex plugin list --json"].as_slice(),
+      [
+        "claude plugin list --json",
+        "codex plugin list --marketplace ponytail --json",
+      ]
+      .as_slice(),
     ),
     (
       "update",
