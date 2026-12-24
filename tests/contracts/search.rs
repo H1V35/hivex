@@ -122,6 +122,10 @@ fn text_and_query_written_alike_match_in_any_compatible_form() {
     ),
     ("plain.md", "Un final", &["\u{fb01}nal", "final"]),
     ("dotted.md", "Desde İstanbul", &["İstanbul", "istanbul"]),
+    // A symbol that NFKC writes with letters does not join the word beside it.
+    ("mark.md", "Usa HiveX™ aquí", &["HiveX", "HiveX™"]),
+    ("weight.md", "Pesa 57㎏", &["57", "57㎏", "kg"]),
+    ("number.md", "Es el №68", &["68", "№68"]),
     ("uncomposed.md", "La media x\u{304}a", &["x\u{304}a", "xa"]),
   ];
   for (document, text, _) in sources {
@@ -136,6 +140,14 @@ fn text_and_query_written_alike_match_in_any_compatible_form() {
       assert!(returned.contains(text), "{query}: {returned}");
     }
   }
+}
+
+#[test]
+fn a_location_starts_at_the_line_with_the_word_beside_a_symbol() {
+  let p = Project::new();
+  p.write("mark.md", "# Title\nOther line.\nUsa HiveX™ aquí.\n");
+  let located = p.ok(&["search", "hivex", "--locate"]);
+  assert_eq!(located["matches"][0]["excerpt"]["lineStart"], 3);
 }
 
 #[test]

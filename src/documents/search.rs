@@ -145,14 +145,17 @@ pub struct SearchResult {
   pub total: usize,
 }
 
-/// The form in which both the indexed text and the query are compared.
+/// The form in which both the indexed text and the query are compared: lowercase NFKC, where a
+/// symbol still separates words although NFKC writes it with letters, as in `HiveX™` or `40㎡`.
 fn normalized(text: &str) -> String {
+  static SYMBOL: OnceLock<Regex> = OnceLock::new();
   let lowercase = text.to_lowercase();
   // Most text already is NFKC, and checking it costs far less than composing it again.
   if is_nfkc_quick(lowercase.chars()) == IsNormalized::Yes {
     return lowercase;
   }
-  lowercase.nfkc().collect()
+  let symbol = SYMBOL.get_or_init(|| Regex::new(r"\p{S}").expect("valid symbol expression"));
+  symbol.replace_all(&lowercase, " $0 ").nfkc().collect()
 }
 
 /// Distinct normalized letter/number terms, in query order. A term keeps the combining
@@ -315,8 +318,7 @@ pub fn locate(
 /// Letter/number terms folded as the unicode61 tokenizer folds diacritics, near enough to find
 /// the line of a match that holds most of the query.
 fn folded_terms(text: &str) -> HashSet<String> {
-  let folded: String = text
-    .to_lowercase()
+  let folded: String = normalized(text)
     .nfkd()
     .filter(|character| !is_combining_mark(*character))
     .collect();

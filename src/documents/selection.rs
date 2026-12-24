@@ -26,6 +26,8 @@ struct Pattern {
   directories: Vec<(String, GlobMatcher)>,
   /// A matcher per path segment, up to the first that may span several (`**`, or an
   /// alternate or class cut by `/`), which is `None`.
+  // shortcut: a pattern with `/` inside `{…}` reaches every directory, revisit when a project that
+  // uses one gets warnings for links outside its sources.
   segments: Vec<Option<GlobMatcher>>,
 }
 
