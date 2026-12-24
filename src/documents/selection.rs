@@ -269,10 +269,14 @@ impl Config {
     self.excluded_trees.matches(&format!("{path}/"))
   }
 
-  /// Whether the directory `path` can hold selected sources.
-  fn reaches(&self, path: &str) -> bool {
+  /// Whether the entry `name` at `path` can be a selected source or a directory that holds some.
+  fn can_select(&self, name: &str, path: &str) -> bool {
+    if self.skips_entry(name, path) {
+      return false;
+    }
     let mut patterns = self.include.0.iter().chain(&self.archive.0);
-    !self.skips_tree(path) && patterns.any(|pattern| pattern.reaches(path))
+    self.classify(path).is_some()
+      || (!self.skips_tree(path) && patterns.any(|pattern| pattern.reaches(path)))
   }
 
   /// Classify a discovered file: `None` when unselected, otherwise whether it is historical.
@@ -359,22 +363,20 @@ fn walk(
     let name = entry.file_name().to_string_lossy().into_owned();
     let absolute_path = directory.join(&name);
     let path = relative_path(root, &absolute_path);
-    if config.skips_entry(&name, &path) {
+    if !config.can_select(&name, &path) {
       continue;
     }
     let Ok(file_type) = entry.file_type() else {
       continue;
     };
     if file_type.is_symlink() {
-      if config.reaches(&path) || config.classify(&path).is_some() {
-        warnings.push(Warning {
-          path,
-          message: "Skipped symbolic link".to_owned(),
-        });
-      }
+      warnings.push(Warning {
+        path,
+        message: "Skipped symbolic link".to_owned(),
+      });
       continue;
     }
-    if file_type.is_dir() && config.reaches(&path) {
+    if file_type.is_dir() && !config.skips_tree(&path) {
       walk(&absolute_path, scope, candidates, warnings);
       continue;
     }
