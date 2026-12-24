@@ -1,4 +1,4 @@
-use crate::compatibility::{civil_date, normalize_path, project_directory};
+use crate::compatibility::{civil_date, normalize_path, project_directory, release};
 use crate::error::{HiveXError, Result};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
 use serde_json::{Value, json};
@@ -369,13 +369,6 @@ fn pinned_config(config: &serde_json::Map<String, Value>) -> Vec<u8> {
   let mut text = serde_json::to_string_pretty(&Value::Object(object)).expect("JSON serializes");
   text.push('\n');
   text.into_bytes()
-}
-
-/// `MAJOR.MINOR.PATCH` as comparable numbers.
-fn release(version: &str) -> Option<[u64; 3]> {
-  let mut parts = version.split('.').map(|part| part.parse().ok());
-  let release = [parts.next()??, parts.next()??, parts.next()??];
-  parts.next().is_none().then_some(release)
 }
 
 /// The command that installs `version`, for error messages and warnings.

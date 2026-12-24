@@ -2,7 +2,7 @@
 use super::Warning;
 use super::collation::compare_paths;
 use super::markdown::is_markdown_path;
-use crate::compatibility::trim_js_whitespace;
+use crate::compatibility::{release, trim_js_whitespace};
 use crate::error::{HiveXError, Result};
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use serde_json::{Value, json};
@@ -213,12 +213,10 @@ impl Config {
       )));
     }
     // The pinned release, `MAJOR.MINOR.PATCH`, is enforced by `init` and `update`.
-    if object.get("version").is_some_and(|version| {
-      !version.as_str().is_some_and(|text| {
-        let parts: Vec<_> = text.split('.').collect();
-        parts.len() == 3 && parts.iter().all(|part| part.parse::<u64>().is_ok())
-      })
-    }) {
+    if object
+      .get("version")
+      .is_some_and(|version| version.as_str().and_then(release).is_none())
+    {
       return Err(invalid("hivex.json version must be MAJOR.MINOR.PATCH"));
     }
     if object.contains_key("archive") && object.contains_key("history") {

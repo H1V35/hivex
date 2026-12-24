@@ -54,6 +54,17 @@ pub fn project_directory(root: &str) -> Result<PathBuf> {
   Ok(absolute)
 }
 
+/// `MAJOR.MINOR.PATCH` as comparable numbers, written as a release tag writes them: `+1` and `01`
+/// parse as numbers but name no tag.
+pub fn release(version: &str) -> Option<[u64; 3]> {
+  let mut parts = version.split('.').map(|part| {
+    let number: u64 = part.parse().ok()?;
+    (number.to_string() == part).then_some(number)
+  });
+  let release = [parts.next()??, parts.next()??, parts.next()??];
+  parts.next().is_none().then_some(release)
+}
+
 /// Proleptic Gregorian date of a day count since 1970-01-01 (Hinnant's `civil_from_days`).
 pub fn civil_date(days: u64) -> String {
   let shifted = days + 719_468;

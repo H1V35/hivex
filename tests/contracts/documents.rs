@@ -254,6 +254,28 @@ fn discovery_exact_hashes_links_and_custom_layout() {
 }
 
 #[test]
+fn every_command_rejects_a_version_that_names_no_release() {
+  let p = Project::new();
+  p.write("a.md", "# A\n");
+  // `+1.2.3` and `01.2.3` parse as numbers, but no release tag is written that way.
+  for version in ["latest", "1.2", "1.2.3.4", "+1.2.3", "01.2.3"] {
+    p.json("hivex.json", &json!({"version": version}));
+    for command in [
+      &["sources"][..],
+      &["search", "a"],
+      &["read", "a.md"],
+      &["relations", "a.md"],
+      &["check"],
+      &["init"],
+      &["update"],
+    ] {
+      let code = &p.error(command)["error"]["code"];
+      assert_eq!(code, "INVALID_CONFIG", "{command:?} {version}");
+    }
+  }
+}
+
+#[test]
 fn source_range_boundaries_preserve_separators_and_unicode() {
   let p = Project::new();
   let text = "\u{feff}# Title\rLine 😀\r\nThird é\nLast\r\n";
