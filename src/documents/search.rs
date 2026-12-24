@@ -8,8 +8,8 @@ use serde::Serialize;
 use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::OnceLock;
-use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkc_quick};
 
 const WINDOW_LINES: usize = 32;
 const MAX_CONTEXT_BYTES: usize = 8_192;
@@ -147,7 +147,12 @@ pub struct SearchResult {
 
 /// The form in which both the indexed text and the query are compared.
 fn normalized(text: &str) -> String {
-  text.to_lowercase().nfkc().collect()
+  let lowercase = text.to_lowercase();
+  // Most text already is NFKC, and checking it costs far less than composing it again.
+  if is_nfkc_quick(lowercase.chars()) == IsNormalized::Yes {
+    return lowercase;
+  }
+  lowercase.nfkc().collect()
 }
 
 /// Distinct normalized letter/number terms, in query order. A term keeps the combining
