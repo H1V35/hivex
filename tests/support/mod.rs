@@ -31,6 +31,8 @@ impl Project {
   pub fn command(&self, args: &[&str]) -> Command {
     let binary = std::env::var_os("HIVEX_TEST_BINARY")
       .map_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_hivex")), PathBuf::from);
+    // A relative path, as CI gives, must still resolve when a test changes the directory.
+    let binary = std::path::absolute(binary).unwrap();
     let mut command = Command::new(binary);
     // Keep init away from the real Claude and Codex installations of whoever runs the tests.
     command.env("PATH", std::env::temp_dir().join("hivex-no-hosts"));
