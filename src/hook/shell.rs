@@ -4,8 +4,45 @@
 
 use std::str::Chars;
 
-/// Words that run the command after them, such as a command proxy (`rtk`, also `rtk proxy`).
-const WRAPPERS: &[&str] = &["env", "command", "exec", "time", "nohup", "sudo", "rtk"];
+/// Shell words that a command follows directly, as in `if …; then git commit; fi`.
+const KEYWORDS: &[&str] = &[
+  "if", "then", "elif", "else", "while", "until", "do", "!", "{",
+];
+
+/// A program that runs the command after its own options.
+struct Wrapper {
+  name: &'static str,
+  /// The short options that take a value, in the next word when nothing follows the letter.
+  short: &'static str,
+  /// The long options that take a value, in the next word when they have no `=`.
+  long: &'static [&'static str],
+}
+
+const fn wrapper(
+  name: &'static str,
+  short: &'static str,
+  long: &'static [&'static str],
+) -> Wrapper {
+  Wrapper { name, short, long }
+}
+
+const LIMITS: &[&str] = &["--kill-after", "--signal"];
+
+const WRAPPERS: &[Wrapper] = &[
+  wrapper("env", "uCP", &["--unset", "--chdir"]),
+  wrapper("command", "", &[]),
+  wrapper("exec", "a", &[]),
+  wrapper("time", "fo", &["--format", "--output"]),
+  wrapper("nohup", "", &[]),
+  wrapper(
+    "sudo",
+    "ughpCDRTUrt",
+    &["--user", "--group", "--host", "--prompt", "--chdir"],
+  ),
+  wrapper("timeout", "ks", LIMITS),
+  wrapper("gtimeout", "ks", LIMITS),
+  wrapper("rtk", "", &[]),
+];
 
 /// The characters a backslash escapes between Bash's double quotes; before any other it is kept.
 const QUOTED_ESCAPES: [char; 5] = ['$', '`', '"', '\\', '\n'];
@@ -63,16 +100,63 @@ fn git_subcommand(arguments: &[String]) -> Option<&str> {
 /// Each simple command's program, without its directory or `.exe`, and its arguments.
 fn programs(line: &str, escapes: bool) -> impl Iterator<Item = (String, Vec<String>)> {
   Words::split(line, escapes).into_iter().filter_map(|words| {
-    let start = (0..words.len()).find(|&index| {
-      let word = &words[index];
-      let proxied = word == "proxy" && index > 0 && words[index - 1] == "rtk";
-      !assignment(word) && !WRAPPERS.contains(&word.as_str()) && !proxied
-    })?;
+    let start = command_start(&words)?;
     Some((
       program(&words[start]).to_owned(),
       words[start + 1..].to_vec(),
     ))
   })
+}
+
+/// Where the command that `words` run starts, after shell keywords, variable assignments and
+/// wrappers; `None` when they run none.
+fn command_start(words: &[String]) -> Option<usize> {
+  let mut index = 0;
+  loop {
+    let word = words.get(index)?.as_str();
+    index += 1;
+    if KEYWORDS.contains(&word) || assignment(word) {
+      continue;
+    }
+    let Some(wrapper) = WRAPPERS
+      .iter()
+      .find(|wrapper| wrapper.name == program(word))
+    else {
+      return Some(index - 1);
+    };
+    index += wrapper.own_words(&words[index..])?;
+  }
+}
+
+impl Wrapper {
+  /// How many of the words after the wrapper are its own: its options with their values and the
+  /// limit of `timeout` or the subcommand of `rtk`. `None` when it only describes the command, as
+  /// `command -v` does.
+  fn own_words(&self, words: &[String]) -> Option<usize> {
+    let mut count = 0;
+    while let Some(option) = words.get(count).filter(|word| word.starts_with('-')) {
+      if self.name == "command" && option.contains(['v', 'V']) {
+        return None;
+      }
+      count += if self.takes_next(option) { 2 } else { 1 };
+    }
+    let next = words.get(count).map(String::as_str);
+    let positional = match self.name {
+      "timeout" | "gtimeout" => true,
+      "rtk" => matches!(next, Some("bypass" | "proxy")),
+      _ => false,
+    };
+    Some(count + usize::from(positional))
+  }
+
+  /// Whether the value of `option` is the next word: `-u name` and `-nu name`, not `-uname`.
+  fn takes_next(&self, option: &str) -> bool {
+    self.long.contains(&option)
+      || !option.starts_with("--")
+        && option
+          .find(|letter| self.short.contains(letter))
+          .is_some_and(|index| index + 1 == option.len())
+  }
 }
 
 /// The program a path to an executable names, without its directory or `.exe`.
@@ -127,8 +211,9 @@ fn delimiter(rest: &mut Chars) -> String {
 }
 
 /// The words of each simple command in a line, split at `;`, `&`, `|`, parentheses and line breaks
-/// outside quotes, leaving out here-document bodies. In Bash a backslash escapes the next character,
-/// between double quotes only the characters Bash lets it escape; PowerShell paths keep theirs.
+/// outside quotes, leaving out comments and here-document bodies. In Bash a backslash escapes the
+/// next character, between double quotes only the characters Bash lets it escape; PowerShell paths
+/// keep theirs.
 struct Words {
   commands: Vec<Vec<String>>,
   word: Option<String>,
@@ -178,6 +263,11 @@ impl Words {
       // A backslash before a line break continues the line.
       '\\' if self.escapes => self.push(rest.next().filter(|c| *c != '\n')),
       '<' if rest.as_str().starts_with('<') => self.here_document(rest),
+      // A comment ends before its line break, which still ends the command.
+      '#' if self.word.is_none() => {
+        let text = rest.as_str();
+        *rest = text[text.find('\n').unwrap_or(text.len())..].chars();
+      }
       '\n' => {
         self.separate();
         self.skip_documents(rest);

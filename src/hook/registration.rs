@@ -24,6 +24,8 @@ struct Host {
   /// How the host treats a failed `PreToolUse` hook, when it lets that be configured: the call
   /// must go ahead.
   on_failure: Option<&'static str>,
+  /// The setting that turns off every hook, when the host has one in `files`.
+  off: Option<&'static str>,
   steps: &'static str,
   /// What to do when an unparsed settings file names the hook.
   unverified_steps: &'static str,
@@ -68,6 +70,7 @@ const HOSTS: &[Host] = &[
     shell: "Bash|PowerShell",
     // Without Git Bash, Claude Code otherwise blocks the call when this hook fails.
     on_failure: Some("continue"),
+    off: Some("disableAllHooks"),
     steps: "Install a HiveX release that has the hook command on PATH first, and use Claude Code 2.1.295 or later, which reads onFailure. Then merge configuration into .claude/settings.json, keeping its other settings and hooks. Claude Code runs project hooks once the workspace is trusted.",
     unverified_steps: "",
     mcp: "The PreToolUse matcher gates Claude Code's own editing tools. Add to it the tools of the project's MCP servers that write or change state, by the names Claude Code reports: mcp__<server>__<tool>, or mcp__plugin_<plugin>_<server>__<tool> for a plugin's server. Leave read-only ones out.",
@@ -98,6 +101,7 @@ const HOSTS: &[Host] = &[
     gated: "^(Bash|apply_patch|spawn_agent)$",
     shell: "^Bash$",
     on_failure: None,
+    off: None,
     steps: "Install a HiveX release that has the hook command on PATH first. Then merge configuration into .codex/hooks.json and review and trust the new hooks in /hooks; Codex skips hooks it has not trusted. HiveX does not parse config.toml.",
     unverified_steps: "HiveX does not parse config.toml, which names hivex hook. Check that its registration covers every event and matcher in configuration and complete it there, rather than adding a second registration to .codex/hooks.json that Codex would run as well.",
     mcp: "The PreToolUse matcher gates Codex's own editing tools. Add to it the tools of the project's MCP servers that write or change state, by the names Codex reports, mcp__<server>__<tool>. Leave read-only ones out.",
@@ -111,19 +115,22 @@ const HOSTS: &[Host] = &[
 
 /// For each host whose directory the project at `root` has, `registered` when its settings run
 /// `hivex hook` on every event and matcher value of the kit, or `recommended` with the missing
-/// events, the configuration to merge and the steps; `unverified` instead when a settings file
-/// HiveX does not parse names the hook.
+/// events, the configuration to merge and the steps, also when the file in `disabledBy` turns off
+/// every hook; `unverified` instead when a settings file HiveX does not parse names the hook.
 pub fn registrations(root: &Path) -> Value {
   HOSTS
     .iter()
     .filter(|host| root.join(host.directory).is_dir())
     .map(|host| {
-      let settings: Vec<Value> = host
+      let settings: Vec<(&str, Value)> = host
         .files
         .iter()
-        .filter_map(|file| fs::read(root.join(file)).ok())
-        .filter_map(|bytes| serde_json::from_slice(&bytes).ok())
+        .filter_map(|file| {
+          let bytes = fs::read(root.join(file)).ok()?;
+          Some((*file, serde_json::from_slice(&bytes).ok()?))
+        })
         .collect();
+      let disabled = disabled_by(&settings, host);
       let missing: Vec<&str> = host
         .events
         .iter()
@@ -135,7 +142,7 @@ pub fn registrations(root: &Path) -> Value {
       if let Some(note) = host.note {
         report["note"] = json!(note);
       }
-      if missing.is_empty() {
+      if missing.is_empty() && disabled.is_none() {
         report["status"] = json!("registered");
         return report;
       }
@@ -160,6 +167,15 @@ pub fn registrations(root: &Path) -> Value {
         report["steps"] = json!(host.unverified_steps);
         report["unread"] = json!(unread);
       }
+      if let (Some(file), Some(off)) = (disabled, host.off) {
+        let enable = format!("Remove {off} from {file}, because it turns off every hook.");
+        report["disabledBy"] = json!(file);
+        report["steps"] = json!(if missing.is_empty() {
+          enable
+        } else {
+          format!("{enable} {}", host.steps)
+        });
+      }
       report
     })
     .map(|mut report| {
@@ -167,6 +183,18 @@ pub fn registrations(root: &Path) -> Value {
       report
     })
     .collect()
+}
+
+/// The file whose setting turns off every hook of `host`. The host reads the last of `files` that
+/// has the setting, so a `false` there keeps the hooks on.
+fn disabled_by<'a>(settings: &[(&'a str, Value)], host: &Host) -> Option<&'a str> {
+  let off = host.off?;
+  settings
+    .iter()
+    .rev()
+    .find_map(|(file, settings)| Some((*file, settings.get(off)?.as_bool()?)))
+    .filter(|(_, disabled)| *disabled)
+    .map(|(file, _)| file)
 }
 
 fn configuration(host: &Host) -> Value {
@@ -190,11 +218,11 @@ fn configuration(host: &Host) -> Value {
 /// Whether the matcher groups of `event` that run the hook cover every value in `values`. A handler
 /// counts when it runs unconditionally and lets the call go ahead if it fails, with the host's
 /// failure setting when the kit's gate needs one.
-fn registered(settings: &[Value], event: &str, values: &[&[&str]], host: &Host) -> bool {
+fn registered(settings: &[(&str, Value)], event: &str, values: &[&[&str]], host: &Host) -> bool {
   let failure = host.on_failure.filter(|_| event == "PreToolUse");
   let groups: Vec<&Value> = settings
     .iter()
-    .flat_map(|file| file["hooks"][event].as_array().into_iter().flatten())
+    .flat_map(|(_, file)| file["hooks"][event].as_array().into_iter().flatten())
     .filter(|group| {
       group["hooks"]
         .as_array()

@@ -186,6 +186,18 @@ fn a_session_is_denied_edits_until_it_recovers_with_hivex() {
     "cd ../other && hivex search \"recover before acting\"",
     "rtk hivex read AGENTS.md",
     "~/.cargo/bin/hivex search topic",
+    "# Let's recover first\nhivex search topic",
+    "cd docs # the owner's rules\nhivex search topic",
+    "timeout 60 hivex search topic",
+    "gtimeout -k 5 --signal KILL 60 hivex search topic",
+    "rtk bypass hivex search topic",
+    "for file in a.md b.md; do hivex read $file; done",
+    "if true; then hivex search topic; fi",
+    "if ! hivex search topic; then exit 1; fi",
+    "while read -r file; do hivex read \"$file\"; done < list.txt",
+    "{ hivex search topic; }",
+    "env -u HOME hivex search topic",
+    "/usr/bin/time -p hivex search topic",
   ] {
     let p = Project::new();
     let start = hook(&p, &claude_start("startup"));
@@ -222,7 +234,15 @@ fn a_session_is_denied_edits_until_it_recovers_with_hivex() {
   assert_eq!(hook(&p, &claude_write()), Value::Null);
   // Only a command in command position recovers, not the same words in an argument.
   let p = Project::new();
-  for text in ["echo hivex search topic", "rg -n 'hivex search' docs"] {
+  for text in [
+    "echo hivex search topic",
+    "rg -n 'hivex search' docs",
+    "# hivex search topic",
+    "ls # hivex search topic; hivex search topic",
+    "echo a#b; echo do hivex search topic",
+    "command -v hivex search",
+    "timeout hivex search topic",
+  ] {
     hook(&p, &claude_bash("PostToolUse", text));
     assert!(denied(&hook(&p, &claude_write())), "{text}");
   }
@@ -272,6 +292,9 @@ fn reads_searches_and_other_commands_are_never_denied() {
     "echo git commit",
     "cat <<'EOF' > notes.md\ngit commit -m 'not run'\nEOF\nwc -l notes.md",
     "cat <<-END\n\tgh pr create\n\tEND",
+    "# git commit -m 'later'\ngit status",
+    "echo then git commit",
+    "timeout 60 git log --grep commit",
   ] {
     assert_eq!(
       hook(&p, &claude_bash("PreToolUse", command)),
@@ -292,6 +315,20 @@ fn reads_searches_and_other_commands_are_never_denied() {
     "cat <<\"E\\$OF\" > notes.md\nEOF\nE$OF\ngit commit -F notes.md",
     "cat <<\"E\\\nOF\" > notes.md\ntext\nEOF\ngit commit -F notes.md",
     "cargo test\ngit commit -m 'fix: tests'",
+    "# Let's commit\ngit commit -m 'docs: guide'",
+    "cat <<EOF > notes.md # the owner's notes\nEOF text\nEOF\ngit commit -F notes.md",
+    "echo \\# && git commit -F notes.md",
+    "timeout 60 git commit -F notes.md",
+    "timeout --kill-after=5 -s KILL 1m git commit -F notes.md",
+    "rtk bypass git commit -F notes.md",
+    "if cargo test; then git commit -F notes.md; fi",
+    "if false; then ls; else git commit -F notes.md; fi",
+    "for branch in a b; do gh pr create --head $branch; done",
+    "until git commit -F notes.md; do ls; done",
+    "! git commit -F notes.md",
+    "{ git commit -F notes.md; }",
+    "sudo -nu owner git commit -F notes.md",
+    "sudo -uowner env -i A=1 git commit -F notes.md",
   ] {
     assert!(
       denied(&hook(&p, &claude_bash("PreToolUse", command))),
@@ -1000,5 +1037,49 @@ fn only_a_registration_that_applies_the_rule_counts() {
   subset(
     &p.ok(&["update"])["hooks"][0],
     &json!({"status": "registered"}),
+  );
+}
+
+/// Claude Code, "Disable or remove hooks": `disableAllHooks` turns off every hook, and the local
+/// settings file overrides the project's.
+#[test]
+fn a_registration_the_host_has_turned_off_does_not_count() {
+  let p = Project::new();
+  p.ok(&["init"]);
+  let mut settings = p.ok(&["update"])["hooks"][0]["configuration"].clone();
+  settings["disableAllHooks"] = json!(true);
+  p.json(".claude/settings.json", &settings);
+  let report = p.ok(&["update"])["hooks"][0].clone();
+  subset(
+    &report,
+    &json!({"status": "recommended", "disabledBy": ".claude/settings.json", "missing": []}),
+  );
+  assert_eq!(
+    report["steps"],
+    "Remove disableAllHooks from .claude/settings.json, because it turns off every hook."
+  );
+  p.json(
+    ".claude/settings.local.json",
+    &json!({"disableAllHooks": false}),
+  );
+  let report = p.ok(&["update"])["hooks"][0].clone();
+  subset(&report, &json!({"status": "registered"}));
+  assert!(report.get("disabledBy").is_none());
+  // With events missing too, the steps to register them follow.
+  p.json(".claude/settings.json", &json!({}));
+  p.json(
+    ".claude/settings.local.json",
+    &json!({"disableAllHooks": true}),
+  );
+  let report = p.ok(&["update"])["hooks"][0].clone();
+  subset(
+    &report,
+    &json!({"status": "recommended", "disabledBy": ".claude/settings.local.json"}),
+  );
+  let steps = report["steps"].as_str().unwrap();
+  assert!(
+    steps.starts_with("Remove disableAllHooks from .claude/settings.local.json")
+      && steps.contains("merge configuration"),
+    "{steps}"
   );
 }
