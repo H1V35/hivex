@@ -2,7 +2,7 @@
 title: "Release publication"
 status: accepted
 created_at: 2026-09-17
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 tags: [release, distribution]
 ---
 
@@ -29,7 +29,7 @@ gh api repos/<owner>/<action>/releases/latest --jq '.tag_name + " " + .published
 
 `cargo deny` is a separate tool, [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). Its check fails while an advisory applies; the only one accepted is `fxhash` unmaintained (RUSTSEC-2025-0057), which reaches only the development analyzer. The dry run lists compatible updates, transitive ones included, and stops when a pinned version has been withdrawn; raise that pin first. It can hide a newer major version, so the loop prints the latest stable version of each direct dependency with its publication date.
 
-Merge what the [engineering guideline](../guidelines/engineering.md#development-and-verification) admits in its own pull request, before the version's, updating packages by name as the [Rust quality standard](../guidelines/rust-quality.md#complexity-and-analyzer-scope) says. For a transitive package, `https://crates.io/crates/<crate>/versions` gives the date. When the latest version is less than seven days old, take the newest one that is old enough with `cargo update -p <crate> --precise <version>`, after changing its pin in `Cargo.toml` if it is direct, and leave the rest for the next check.
+Apply what the [engineering guideline](../guidelines/engineering.md#development-and-verification) admits. Under its rule for small changes, small updates go in the version's pull request; a large or risky one goes in its own, merged before the version's. Update packages by name as the [Rust quality standard](../guidelines/rust-quality.md#complexity-and-analyzer-scope) says. For a transitive package, `https://crates.io/crates/<crate>/versions` gives the date. When the latest version is less than seven days old, take the newest one that is old enough with `cargo update -p <crate> --precise <version>`, after changing its pin in `Cargo.toml` if it is direct, and leave the rest for the next check.
 
 ## Prepare the version
 

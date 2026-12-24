@@ -2,13 +2,13 @@
 title: "Issues, triage and pull requests"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 tags: [workflow, issues, review]
 ---
 
 # Issues, triage and pull requests
 
-HiveX uses GitHub issues and pull requests in `H1V35/hivex`, with the `gh` CLI. Work is issue-first, with a coherent branch and PR for each change. Tracker/PR text and commit messages are Spanish; code, branches and repository Markdown are English. Because the repository is public, its files, branches, commits, issues, PRs and comments name or link no private project; describe one that uses HiveX as an adopting project (owner, 2026-12-22, [#316](https://github.com/H1V35/hivex/issues/316#issuecomment-7950739001)). Commits, issues and PRs from before that date stay as they are. Commits and PR titles use an emoji followed by a Conventional Commit type/scope and a Spanish description.
+HiveX uses GitHub issues and pull requests in `H1V35/hivex`, with the `gh` CLI. Work is issue-first. Small changes that coincide share a branch and PR, and only a large or risky one gets its own, as the [engineering guideline](../guidelines/engineering.md#development-and-verification) says; the PR links the issue of each change it carries. Tracker/PR text and commit messages are Spanish; code, branches and repository Markdown are English. Because the repository is public, its files, branches, commits, issues, PRs and comments name or link no private project; describe one that uses HiveX as an adopting project (owner, 2026-12-22, [#316](https://github.com/H1V35/hivex/issues/316#issuecomment-7950739001)). Commits, issues and PRs from before that date stay as they are. Commits and PR titles use an emoji followed by a Conventional Commit type/scope and a Spanish description.
 
 ## Define and select work
 
@@ -20,7 +20,7 @@ Apply the [triage labels](../guidelines/triage-labels.md) consistently. Work is 
 
 ## Implement, review and integrate
 
-Start from the current integration branch and keep changes coherent. Use the project's commit conventions; Conventional Commits provide a useful default. Prefer existing checks and native Git/tracker capabilities to an additional orchestration layer.
+Start from the current integration branch. Use the project's commit conventions; Conventional Commits provide a useful default. Prefer existing checks and native Git/tracker capabilities to an additional orchestration layer.
 
 Complete the relevant verification, then open a clear PR linked to its issue. Explain the resulting behavior, the validation actually completed and material limits. Have it [independently reviewed](independent-review.md) before integration. Follow CI to an actual result; a queued or skipped check is not a pass.
 
