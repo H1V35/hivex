@@ -301,6 +301,25 @@ fn the_pinned_release_is_enforced_by_init_and_update_and_reported_elsewhere() {
 }
 
 #[test]
+fn the_installed_release_is_reported_whatever_the_project_pins() {
+  let p = Project::new();
+  p.write("hivex.json", r#"{"version":"99.0.0"}"#);
+  // `Project::ok` adds `--root`, which `--version` does not take.
+  let mut command = p.command(&[]);
+  command.current_dir(&p.root).arg("--version");
+  let output = bounded(command);
+  assert!(output.status.success());
+  assert_eq!(
+    serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+    json!({"application": "hivex", "version": VERSION})
+  );
+  assert_eq!(
+    p.error(&["--version", "extra"])["error"]["code"],
+    "INVALID_ARGUMENT"
+  );
+}
+
+#[test]
 fn update_changes_only_the_version_of_the_configuration() {
   let p = Project::new();
   p.ok(&["init"]);

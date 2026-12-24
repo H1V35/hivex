@@ -43,6 +43,11 @@
       "name": "check",
       "usage": "check [--source <document>] [--historical] [--limit <count>] [--max-bytes <bytes>] [--cursor <continuation>] [--root <project>]",
       "maxLocalReferences": 32768
+    },
+    {
+      "modelCalls": 0,
+      "name": "--version",
+      "usage": "--version (the installed release, which hivex.json can pin)"
     }
   ],
   "configuration": "Optional hivex.json with include/exclude/archive relative Markdown globs; archived sources are focused evidence.",
