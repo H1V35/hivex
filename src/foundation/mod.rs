@@ -1,7 +1,8 @@
-use crate::compatibility::{civil_date, normalize_path, project_directory};
+use crate::compatibility::{civil_date, normalize_path, project_directory, release};
 use crate::error::{HiveXError, Result};
 use pulldown_cmark::{Event, HeadingLevel, Parser, Tag};
-use serde_json::{Value, json};
+use serde_json::{Value, json, value::RawValue};
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -325,7 +326,7 @@ fn template_operations(root: &Path) -> Result<Vec<FileOperation>> {
       let target = destination(root, path, DestinationKind::File)?;
       let bytes = match *path {
         _ if target.exists => bytes.to_vec(),
-        CONFIG => pinned_config(&config_object(bytes)?),
+        CONFIG => pinned_config(bytes)?,
         _ if is_dated(path) => dated_template(bytes, &created_at),
         _ => bytes.to_vec(),
       };
@@ -356,26 +357,21 @@ fn config_object(bytes: &[u8]) -> Result<serde_json::Map<String, Value>> {
   }
 }
 
-/// `config` with `version` set to this release as its first field, pretty-printed.
-fn pinned_config(config: &serde_json::Map<String, Value>) -> Vec<u8> {
-  let mut object = serde_json::Map::new();
-  object.insert("version".into(), VERSION.into());
-  object.extend(
-    config
-      .iter()
-      .filter(|(key, _)| *key != "version")
-      .map(|(key, value)| (key.clone(), value.clone())),
-  );
-  let mut text = serde_json::to_string_pretty(&Value::Object(object)).expect("JSON serializes");
-  text.push('\n');
-  text.into_bytes()
-}
-
-/// `MAJOR.MINOR.PATCH` as comparable numbers.
-fn release(version: &str) -> Option<[u64; 3]> {
-  let mut parts = version.split('.').map(|part| part.parse().ok());
-  let release = [parts.next()??, parts.next()??, parts.next()??];
-  parts.next().is_none().then_some(release)
+/// `config` with only its `version` value set to this release, or the field added first when missing.
+fn pinned_config(config: &[u8]) -> Result<Vec<u8>> {
+  config_object(config)?;
+  let start = config.iter().position(|byte| *byte == b'{').unwrap_or(0);
+  let raw: BTreeMap<String, &RawValue> = serde_json::from_slice(&config[start..])?;
+  if let Some(version) = raw.get("version").map(|value| value.get()) {
+    let (head, tail) = config.split_at(version.as_ptr().addr() - config.as_ptr().addr());
+    let value = format!("\"{VERSION}\"");
+    return Ok([head, value.as_bytes(), &tail[version.len()..]].concat());
+  }
+  let (head, tail) = config.split_at(start + 1);
+  let indent = &tail[..tail.len() - tail.trim_ascii_start().len()];
+  let separator = if raw.is_empty() { "" } else { "," };
+  let field = format!("\"version\": \"{VERSION}\"{separator}");
+  Ok([head, indent, field.as_bytes(), tail].concat())
 }
 
 /// The command that installs `version`, for error messages and warnings.
@@ -440,10 +436,10 @@ fn pin_operation(root: &Path) -> Result<Option<FileOperation>> {
   {
     return Err(version_mismatch(pinned));
   }
-  let config = config_object(&read_existing(&target, CONFIG)?)?;
+  let config = pinned_config(&read_existing(&target, CONFIG)?)?;
   Ok(Some(FileOperation {
     absolute_path: target.absolute_path,
-    content: Content::Bytes(pinned_config(&config)),
+    content: Content::Bytes(config),
     path: CONFIG.to_owned(),
     state: if pinned.as_deref() == Some(VERSION) {
       OperationState::Preserved

@@ -2,7 +2,7 @@
 title: "GitHub Actions execution"
 status: accepted
 created_at: 2026-09-13
-updated_at: 2026-12-10
+updated_at: 2026-12-24
 tags: [ci, security]
 ---
 
@@ -11,6 +11,8 @@ tags: [ci, security]
 Quality runs on ephemeral GitHub-hosted runners: `macos-15` (ARM64), `ubuntu-latest` and `windows-latest` (x86_64). The owner approved hosted runners in place of the personal Mac runner when preparing the repository for public contributions. This procedure moved from `self-hosted-runner.md` to the foundation's path on 2026-12-10, by the owner's decision ([#287](https://github.com/H1V35/hivex/issues/287)).
 
 Each platform job uses the Rust release, rustfmt and Clippy pinned by `rust-toolchain.toml`, which rustup installs on the runner. Cargo performs all checks; source verification does not require Bun or Node.js. A final `quality` job, which the `main` ruleset requires, passes only when every platform job passed. The committed Cargo lockfile remains frozen.
+
+Quality runs on pull requests and, when started by hand, on any branch. It does not run again when a pull request merges: the `main` ruleset requires the branch to be up to date and its `quality` check to have passed, so `main` receives the content that check tested ([#288](https://github.com/H1V35/hivex/issues/288)).
 
 Pull requests run with read-only repository permissions, checkout credentials are not persisted, and the workflow receives no publishing credentials or repository secrets. Release publication runs only in the tag-triggered Release workflow under the [release procedure](releasing.md). Do not execute public contributions on a personal workstation or use `pull_request_target` to check out and execute an untrusted branch. GitHub's fork-approval policy is an additional control, not a substitute for isolated execution.
 

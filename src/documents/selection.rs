@@ -2,7 +2,7 @@
 use super::Warning;
 use super::collation::compare_paths;
 use super::markdown::is_markdown_path;
-use crate::compatibility::trim_js_whitespace;
+use crate::compatibility::{release, trim_js_whitespace};
 use crate::error::{HiveXError, Result};
 use globset::{Glob, GlobBuilder, GlobMatcher};
 use serde_json::{Value, json};
@@ -24,6 +24,11 @@ struct Pattern {
   /// Prefix matchers ending at each literal hidden or generated directory
   /// segment, which opt that directory back into discovery.
   directories: Vec<(String, GlobMatcher)>,
+  /// A matcher per path segment, up to the first that may span several (`**`, or an
+  /// alternate or class cut by `/`), which is `None`.
+  // shortcut: a pattern with `/` inside `{…}` reaches every directory, revisit when a project that
+  // uses one gets warnings for links outside its sources.
+  segments: Vec<Option<GlobMatcher>>,
 }
 
 impl Pattern {
@@ -41,11 +46,21 @@ impl Pattern {
         Some(((*segment).to_owned(), prefix.compile_matcher()))
       })
       .collect();
+    let segments = segments
+      .iter()
+      .map(|segment| {
+        let single = (!segment.contains("**"))
+          .then(|| glob(segment).ok())
+          .flatten();
+        single.map(|segment| segment.compile_matcher())
+      })
+      .collect();
     Ok(Self {
       source,
       matcher,
       negated,
       directories,
+      segments,
     })
   }
 
@@ -59,6 +74,20 @@ impl Pattern {
       .directories
       .iter()
       .any(|(segment, prefix)| segment == name && prefix.is_match(path))
+  }
+
+  /// Whether this pattern could match a path below the directory `path`; true when in doubt.
+  fn reaches(&self, path: &str) -> bool {
+    let mut names = path.split('/');
+    for segment in &self.segments {
+      let (Some(segment), Some(name)) = (segment, names.next()) else {
+        return true;
+      };
+      if !segment.is_match(name) {
+        return self.negated;
+      }
+    }
+    self.negated
   }
 }
 
@@ -184,12 +213,10 @@ impl Config {
       )));
     }
     // The pinned release, `MAJOR.MINOR.PATCH`, is enforced by `init` and `update`.
-    if object.get("version").is_some_and(|version| {
-      !version.as_str().is_some_and(|text| {
-        let parts: Vec<_> = text.split('.').collect();
-        parts.len() == 3 && parts.iter().all(|part| part.parse::<u64>().is_ok())
-      })
-    }) {
+    if object
+      .get("version")
+      .is_some_and(|version| version.as_str().and_then(release).is_none())
+    {
       return Err(invalid("hivex.json version must be MAJOR.MINOR.PATCH"));
     }
     if object.contains_key("archive") && object.contains_key("history") {
@@ -242,6 +269,16 @@ impl Config {
     self.excluded_trees.matches(&format!("{path}/"))
   }
 
+  /// Whether the entry `name` at `path` can be a selected source or a directory that holds some.
+  fn can_select(&self, name: &str, path: &str) -> bool {
+    if self.skips_entry(name, path) {
+      return false;
+    }
+    let mut patterns = self.include.0.iter().chain(&self.archive.0);
+    self.classify(path).is_some()
+      || (!self.skips_tree(path) && patterns.any(|pattern| pattern.reaches(path)))
+  }
+
   /// Classify a discovered file: `None` when unselected, otherwise whether it is historical.
   fn classify(&self, path: &str) -> Option<bool> {
     if !is_markdown_path(path) || self.exclude.matches(path) {
@@ -279,7 +316,8 @@ pub fn relative_path(root: &Path, path: &Path) -> String {
 
 /// Walk `root` in collation order, returning selected Markdown sorted by path:
 /// current sources first, then historical ones. Unreadable directories and
-/// symbolic links become warnings instead of silent omissions.
+/// symbolic links that could hold selected sources become warnings instead of
+/// silent omissions; directories that cannot are not opened.
 pub fn discover(root: &Path, config: &Config, warnings: &mut Vec<Warning>) -> Vec<Candidate> {
   let mut candidates = Vec::new();
   walk(root, (root, config), &mut candidates, warnings);
@@ -325,7 +363,7 @@ fn walk(
     let name = entry.file_name().to_string_lossy().into_owned();
     let absolute_path = directory.join(&name);
     let path = relative_path(root, &absolute_path);
-    if config.skips_entry(&name, &path) {
+    if !config.can_select(&name, &path) {
       continue;
     }
     let Ok(file_type) = entry.file_type() else {

@@ -128,14 +128,14 @@ pub fn read(args: &[String]) -> Result<Value> {
     }));
   }
   let (line_end, text) = excerpt(&source.text, (start, end), line_count, max_bytes)?;
-  let continuation = (line_end < line_count).then(|| {
-    json!({
-      "from": line_end + 1,
-      "maxBytes": max_bytes,
-      "reason": if line_end < end { "max-bytes" } else { "range" },
-      "to": line_count,
-    })
-  });
+  // A cut range resumes to its requested end; a complete one offers the rest of the source.
+  let (reason, to) = if line_end < end {
+    ("max-bytes", end)
+  } else {
+    ("range", line_count)
+  };
+  let continuation = (line_end < line_count)
+    .then(|| json!({"from": line_end + 1, "maxBytes": max_bytes, "reason": reason, "to": to}));
   let truncated = continuation.is_some();
   Ok(json!({
     "command": "read",
